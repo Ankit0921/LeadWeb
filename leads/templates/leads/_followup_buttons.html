@@ -1,0 +1,12 @@
+{% comment %}Done and Remove for one open follow-up. With: item, back ("lead", "followups" or "home"), qs, remove, only_remove
+(a lead's page: its Log form ticks follow-ups done, so a Done there cannot throw away what is typed in it).{% endcomment %}
+<div class="row fu-acts">
+  {% if not only_remove %}<form method="post" action="{% url 'followup_done' item.lead.client_type_id item.lead_id item.pk %}">
+    {% csrf_token %}<input type="hidden" name="back" value="{{ back }}">{% if qs %}<input type="hidden" name="qs" value="{{ qs }}">{% endif %}
+    <button title="Mark it done; it goes on the lead's timeline" aria-label="Done: {{ item.what }}">Done</button>
+  </form>{% endif %}
+  {% if remove %}<form method="post" action="{% url 'followup_remove' item.lead.client_type_id item.lead_id item.pk %}">
+    {% csrf_token %}<input type="hidden" name="back" value="{{ back }}">{% if qs %}<input type="hidden" name="qs" value="{{ qs }}">{% endif %}
+    <button class="link" title="Take it away without doing it" aria-label="Remove: {{ item.what }}">Remove</button>
+  </form>{% endif %}
+</div>

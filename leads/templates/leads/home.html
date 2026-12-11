@@ -1,0 +1,111 @@
+{% extends "leads/base.html" %}
+{% block content %}
+{# Your day: what is due for the signed-in person. Open a lead, log what happened, plan the next step, then the next. #}
+<div class="head">
+  <h1>Your day <small>{{ day.today|date:"l j F" }}, Nepal time</small></h1>
+  <p class="links">
+    <a href="{% url 'followups' %}?tab=overdue&amp;whose=me"{% if day.counts.overdue %} class="late"{% endif %}>Overdue <span>{{ day.counts.overdue }}</span></a>
+    <a href="{% url 'followups' %}?tab=today&amp;whose=me">Today <span>{{ day.counts.today }}</span></a>
+    <a href="{% url 'followups' %}?tab=upcoming&amp;whose=me">Upcoming <span>{{ day.counts.upcoming }}</span></a>
+  </p>
+</div>
+<section class="card day stack">
+  {% if day.lines %}
+  <ul class="list follow-ups">
+    {% for item, where, name in day.lines %}
+    <li>
+      <span class="due{% if item.due < day.today %} late{% endif %}">{% if item.due < day.today %}{{ item.due|date:"D j M" }} · overdue{% else %}Today{% endif %}</span>
+      <span class="what"><b>{{ item.what }}</b> <a href="{% url 'lead' item.lead.client_type_id item.lead_id %}?fu={{ item.pk }}&amp;back=home">{{ where }}{% if name %} · {{ name|truncatechars:60 }}{% endif %}</a></span>
+      {% if item.lead.client_type.locked_at %}<span class="muted" title="This list is locked: unlock it on its set-up page first">🔒 Locked</span>{% elif item.lead.sheet.locked_at %}<span class="muted" title="{{ item.lead.sheet.region.name }} · {{ item.lead.sheet }} is locked: unlock it under the file's rows first">🔒 Locked</span>{% else %}{% include "leads/_followup_buttons.html" with back="home" %}{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% if day.more %}<p><a href="{% url 'followups' %}?whose=me">See everything that is due</a></p>{% endif %}
+  {% else %}
+  <p class="muted">Nothing due today. Open a lead and plan its next step.</p>
+  {% endif %}
+</section>
+{% if pins %}
+<div class="head"><h1>Your pins <small>rows given to you</small></h1></div>
+<div class="grid pins">
+  {% for pin, left in pins %}
+  <section class="card pin">
+    <h2><a href="{% url 'leads' pin.client_type.pk %}?assigned=me&amp;n_from={{ pin.n_from }}&amp;n_to={{ pin.n_to }}">📌 {{ pin.client_type.name }}: No. {{ pin.n_from }} to {{ pin.n_to }}</a></h2>
+    <p><b>{{ left.rows }}</b> rows are yours here · <b>{{ left.unlabeled }}</b> still unlabeled</p>
+    <p class="muted">Last given by {{ pin.created_by.username|default:"someone" }} on {{ pin.created_at|date:"j M Y, H:i" }}</p>
+    <form method="post" action="{% url 'pin_remove' pin.pk %}">{% csrf_token %}<button class="link">Remove pin</button></form>
+  </section>
+  {% endfor %}
+</div>
+{% endif %}
+<div class="head">
+  <h1>Client types{% if chosen %} <small>with the region {{ chosen }}</small>{% endif %}{% if find %} <small>named like “{{ find }}”</small>{% endif %}</h1>
+  <form method="post" class="row add">
+    {% csrf_token %}
+    {{ form.name }}
+    {{ form.region }}
+    <datalist id="region-names">{% for name in region_names %}<option value="{{ name }}">{% endfor %}</datalist>
+    <button>Add client type</button>
+  </form>
+</div>
+{{ form.name.errors }}{{ form.region.errors }}
+{# Open while there is no client type yet. Not a "fold" (app.js would shut it on every page that remembers nothing). #}
+<details class="card importer"{% if not cards and not chosen and not find %} open{% endif %}>
+  <summary>⬆ Import a CSV or Excel file</summary>
+  <form method="post" action="{% url 'import_named' %}" enctype="multipart/form-data" class="stack" data-reload>
+    {% csrf_token %}
+    <input type="hidden" name="nonce" value="{{ nonce }}">
+    <div class="row names">
+      <label>Client type {{ import_form.name }}</label>
+      <label>Region {{ import_form.region }}</label>
+      <datalist id="type-names">{% for name in type_names %}<option value="{{ name }}">{% endfor %}</datalist>
+    </div>
+    {% include "leads/_drop.html" with file=import_form.file %}
+    <button>Import all rows</button>
+  </form>
+  <ul class="tips">
+    <li>A client type or region that already exists is used, whatever its capitals and spaces. A new name makes a new one.</li>
+    <li>Every file is one sheet of its region: the first is Data 1, the next Data 2. Their tabs sit under the table, like the sheets of a workbook.</li>
+    <li>The first row holds the column titles. Excel: the first sheet is used. Up to {{ max_mb }} MB per file.</li>
+  </ul>
+</details>
+{% if cards or chosen or find %}
+<form method="get" class="row filter" role="search" aria-label="Find client types by name and region">
+  <input type="text" name="q" value="{{ find }}" maxlength="80" placeholder="Client type name" aria-label="Client type name">
+  <select name="region" aria-label="Region">
+    <option value="">All regions</option>
+    {% for name in region_names %}<option value="{{ name }}"{% if name == chosen %} selected{% endif %}>{{ name }}</option>{% endfor %}
+  </select>
+  <button>Filter</button>
+  {% if chosen or find %}<a href="{% url 'home' %}">Clear</a>{% endif %}
+</form>
+{% endif %}
+<div class="grid">
+  {% for type, regions, picked in cards %}
+  <section class="card">
+    <h2><a href="{% url 'leads' type.pk %}{% if picked %}?region={{ picked.pk }}&amp;assigned={% endif %}">{{ type.name }}</a></h2>
+    {% if type.locked_at %}<p class="muted">🔒 Locked by {{ type.locked_by.username|default:"someone" }} on {{ type.locked_at|date:"j M Y, H:i" }}</p>{% endif %}
+    <p class="big">{{ type.total }} <small>leads{% if picked %} in {{ picked.name }}{% endif %}</small></p>
+    <p class="links">
+      <a href="{% url 'leads' type.pk %}?assigned=me{% if picked %}&amp;region={{ picked.pk }}{% endif %}">Mine <span>{{ type.mine }}</span></a>
+      <a href="{% url 'leads' type.pk %}?tab=unlabeled&amp;assigned={% if picked %}&amp;region={{ picked.pk }}{% endif %}">Unlabeled <span>{{ type.unlabeled }}</span></a>
+      <a href="{% url 'setup' type.pk %}">Import, regions, divide, lock</a>
+    </p>
+    <p class="links regions">{% for region in regions %}<a href="{% url 'leads' type.pk %}?region={{ region.pk }}&amp;assigned=" title="Open the {{ region.name }} rows of {{ type.name }}">{{ region.name }} <span>{{ region.total }}</span></a>{% empty %}<a href="{% url 'setup' type.pk %}#regions">No region yet: add one</a>{% endfor %}</p>
+  </section>
+  {% empty %}{% if chosen or find %}
+  <p class="muted">No client type matches this filter. <a href="{% url 'home' %}">Show them all</a></p>
+  {% else %}
+  <section class="card empty">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg>
+    <h2>No client types yet</h2>
+    <p class="muted">A client type is one list of leads with its own regions, for example “Solar panel clients”.</p>
+    <ol>
+      <li>In <b>Import a CSV or Excel file</b>, type its name and its region, drop the file and press <b>Import all rows</b>. Every column and row comes in.</li>
+      <li>Import more files the same way: the same name adds to it, and the same region gets Data 2, Data 3.</li>
+      <li>Tick who works on it and press <b>Divide</b>.</li>
+    </ol>
+  </section>
+  {% endif %}{% endfor %}
+</div>
+{% endblock %}

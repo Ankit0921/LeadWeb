@@ -1,0 +1,32 @@
+{% extends "leads/base.html" %}
+{# No search text in the title: page titles end up in the browser's history. #}
+{% block title %}Search · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Search <small>every client type</small></h1>
+</div>
+{% if error %}<p class="flash error">{{ error }}</p>{% endif %}
+{% if results is None %}
+{% if not error %}<p class="muted">Type part of a name, a phone number, an email or any other cell in the search box at the top, {{ shortest }} to {{ longest }} characters, and press Enter. Capitals do not matter.</p>{% endif %}
+{% elif results %}
+<p class="muted">{% if more %}{{ more }} rows match; here are the first {{ most }}, by client type and number. Type more to narrow it down.{% else %}{{ results|length }} row{{ results|length|pluralize }} match{{ results|length|pluralize:"es," }}.{% endif %}</p>
+<div class="scroll">
+  <table>
+    <thead><tr><th>Client type</th><th>No.</th><th>Details</th><th>Label</th><th>Given to</th></tr></thead>
+    <tbody>
+      {% for lead, cells, mark in results %}
+      <tr>
+        <td>{{ lead.client_type.name }}</td>
+        <td class="num"><a href="{% url 'lead' lead.client_type_id lead.pk %}" title="Open row {{ lead.number }}">No. {{ lead.number }}</a></td>
+        <td class="cells-3">{% for cell in cells %}{{ cell|truncatechars:60 }}{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+        <td>{% if mark %}<i class="dot c-{{ mark.colour }}" aria-hidden="true"></i> {{ mark.name }}{% else %}<span class="muted">No label</span>{% endif %}</td>
+        <td>{{ lead.assigned_to.username|default:"Nobody yet" }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<p class="muted">No row holds “{{ search_q }}”. Try part of it, for example the last digits of a phone number.</p>
+{% endif %}
+{% endblock %}

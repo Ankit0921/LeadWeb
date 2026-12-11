@@ -1,0 +1,97 @@
+{% load static %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}LeadWeb{% endblock %}</title>
+  <link rel="stylesheet" href="{% static 'leads/app.css' %}">
+  <link rel="stylesheet" href="{% static 'leads/crm.css' %}">
+  {# Installable web app: Chrome/Edge "Install LeadWeb", Safari "Add to Dock". No service worker, so no page is ever kept on the device (X18). #}
+  <link rel="manifest" href="{% static 'leads/manifest.json' %}">
+  <link rel="icon" href="{% static 'leads/icon-192.png' %}">
+  <link rel="apple-touch-icon" href="{% static 'leads/icon-192.png' %}">
+</head>
+{% if user.is_authenticated %}
+<body class="app{% if menu %} menu-{{ menu }}{% endif %}">
+<aside class="menu">
+  <a class="brand" href="{% url 'home' %}" title="LeadWeb: your day and the client types">L<span>ead</span><b>W<span>eb</span></b></a>
+  {% with name=request.resolver_match.url_name %}
+  <nav>
+    {# The start of the daily loop: what is due, then the client types further down the same page. #}
+    <a href="{% url 'home' %}" title="Your day and the client types"{% if name == 'home' or name == 'setup' or name == 'copy' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/></svg><span>Your day</span></a>
+    <a href="{% url 'dashboard' %}" title="Dashboard"{% if name == 'dashboard' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h16M7 16.5v-4M12 16.5V6.5M17 16.5v-7"/></svg><span>Dashboard</span></a>
+    <a href="{% url 'followups' %}" title="Follow-ups{% if menu_due %}: {{ menu_due }} due today or earlier{% endif %}" aria-label="Follow-ups{% if menu_due %}, {{ menu_due }} due{% endif %}"{% if name == 'followups' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4M9 15.2l2 2 4-4"/></svg><span>Follow-ups</span>{% if menu_due %}<b class="badge">{{ menu_due }}</b>{% endif %}</a>
+    {% if menu_lists %}
+    <div class="sub" role="group" aria-labelledby="menu-leads">
+      <p class="group" id="menu-leads">Leads</p>
+      {% for type, here, links, labels, on_board in menu_lists %}
+      <details name="lists"{% if here %} open{% endif %}>
+        <summary title="{{ type.name }}">{{ type.name }}</summary>
+        {% for tab, label, count, on in links %}<a href="{% url 'leads' type.pk %}?tab={{ tab }}&amp;assigned="{% if on %} class="on" aria-current="page"{% endif %}>{{ label }} <b>{{ count }}</b></a>{% endfor %}
+        <details class="labels"{% if labels.open %} open{% endif %}>
+          <summary>Labeled <b>{{ labels.count }}</b></summary>
+          {% for status, label, colour, count, on in labels.links %}<a href="{% url 'leads' type.pk %}?tab=labeled{% if status %}&amp;status={{ status }}{% endif %}&amp;assigned="{% if on %} class="on" aria-current="page"{% endif %}>{% if status %}<i class="dot c-{{ colour }}" aria-hidden="true"></i>{% endif %}{{ label }} <b>{{ count }}</b></a>{% endfor %}
+        </details>
+        <a href="{% url 'board' type.pk %}"{% if on_board %} class="on" aria-current="page"{% endif %}>Board</a>
+      </details>
+      {% endfor %}
+    </div>
+    {% endif %}
+    {# Folds shut, like a client type entry; open on its own pages. The narrow strip always shows its icons. #}
+    <details class="set"{% if name == 'users' or name == 'user_password' or name == 'labels' or name == 'activity' or name == 'password' %} open{% endif %}>
+    <summary class="group">Settings</summary>
+    <a href="{% url 'users' %}" title="Users"{% if name == 'users' or name == 'user_password' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.3"/><path d="M3 20a6 6 0 0 1 12 0M16 4.9a3.3 3.3 0 0 1 0 6.2M17.5 14.4A6 6 0 0 1 21 20"/></svg><span>Users</span></a>
+    <a href="{% url 'labels' %}" title="Labels"{% if name == 'labels' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 12.6V4.5a1 1 0 0 1 1-1h8.1l8 8a1.4 1.4 0 0 1 0 2l-7.1 7.1a1.4 1.4 0 0 1-2 0z"/><circle cx="8.3" cy="8.3" r="1.6"/></svg><span>Labels</span></a>
+    <a href="{% url 'activity' %}" title="Activity"{% if name == 'activity' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>Activity</span></a>
+    <a href="{% url 'password' %}" title="Change password"{% if name == 'password' %} class="on" aria-current="page"{% endif %}><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="15.5" r="4"/><path d="M11 12.5 19.5 4M16 7.5l3 3M13.5 10l2 2"/></svg><span>Change password</span></a>
+    </details>
+  </nav>
+  {% endwith %}
+  <div class="foot">
+    {# data-who: the account this page is drawn for. nav.js and live.js take nothing from a page drawn for another one. #}
+    <p class="who" data-who="{{ user.pk }}" title="Signed in as {{ user.username }}"><i aria-hidden="true">{{ user.username|slice:":1"|upper }}</i><span>Signed in as <b>{{ user.username }}</b>{% if user.last_login %}<span>Logged in {{ user.last_login|date:"j M, H:i" }} Nepal time</span>{% endif %}</span></p>
+    <button type="button" data-menu hidden title="Make the menu narrow or wide"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M9.5 4.5v15"/></svg><span>Narrow menu</span></button>
+    <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button title="Log out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 8l4 4-4 4M19 12H9"/></svg><span>Log out</span></button></form>
+    <p class="muted note">Dates and times in the lists are Nepal time. Closing the browser logs you out.</p>
+  </div>
+</aside>
+<div class="page">
+  <header class="top">
+    <div class="clocks" data-now="{{ clock_now }}">
+      <p class="clock home" title="Time in Kathmandu, Nepal: the time of every date in LeadWeb"><img src="{% static 'leads/flags/np.svg' %}" alt="Nepal" width="10" height="12"> <span>Kathmandu</span> <b data-zone="{{ nepal.zone }}">{{ nepal.text }}</b></p>
+      {% for clock in clocks %}
+      <details class="clock" name="clock">
+        <summary title="Time in {{ clock.city }}, {{ clock.country }}. Click to choose another city."><img src="{% static clock.flag %}" alt="{{ clock.country }}" width="24" height="12"> <span>{{ clock.city }}</span> <b data-zone="{{ clock.zone }}">{{ clock.text }}</b></summary>
+        <form method="post" action="{% url 'clocks' %}">
+          {% csrf_token %}
+          <input type="hidden" name="country" value="{{ clock.code }}">
+          <input type="hidden" name="next" value="{{ clock_back }}">
+          <label>City in {{ clock.country }}
+            <select name="city">{% for city in clock.cities %}<option{% if city == clock.city %} selected{% endif %}>{{ city }}</option>{% endfor %}</select>
+          </label>
+          <button>Show this city</button>
+        </form>
+      </details>
+      {% endfor %}
+    </div>
+    {# Search every lead from any page: the "who is this caller?" box. Enter sends it; the server checks it again. #}
+    <form method="get" action="{% url 'search' %}" class="find" role="search">
+      <input type="search" name="q" value="{{ search_q }}" maxlength="80" placeholder="Search all leads" aria-label="Search all leads: a name, phone, email or any cell">
+    </form>
+  </header>
+{% else %}
+<body class="door">
+<div class="page">
+  <header class="top"><a class="brand" href="{% url 'home' %}">Lead<b>Web</b></a></header>
+{% endif %}
+  <main{% if request.refreshable %} data-refresh{% endif %}>
+    {# data-refresh: live.js re-reads this page every 5 s (leadweb.security.LIVE_PAGES). A live re-read leaves the messages for the page the person sees. #}
+    <div class="msgs" role="status">{% if not request.live %}{% for message in messages %}<p class="flash {{ message.tags }}">{{ message }}</p>{% endfor %}{% endif %}</div>
+    {% block content %}{% endblock %}
+  </main>
+</div>
+{% if user.is_authenticated %}<script src="{% static 'leads/app.js' %}" defer></script>
+<script src="{% static 'leads/nav.js' %}" defer></script>
+<script src="{% static 'leads/live.js' %}" defer></script>{% endif %}
+</body>
+</html>

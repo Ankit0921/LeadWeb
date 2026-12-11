@@ -1,0 +1,62 @@
+{% extends "leads/base.html" %}
+{# No lead text in the title: page titles end up in the browser's history. #}
+{% block title %}Board · {{ client_type.name }} · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ client_type.name }} <small>Board</small></h1>
+  <div class="row">
+    <a class="button" href="{{ request.get_full_path }}" title="Fetch everyone's latest changes from the database">⟳ Sync</a>
+    <small data-synced>Synced {{ seen|date:"H:i:s" }} Nepal time</small>
+    <a class="button ghost" href="{{ table }}">Table</a>
+    {% if not locked %}<a class="button" href="{% url 'lead_add' client_type.pk %}">+ Add lead</a>{% endif %}
+  </div>
+</div>
+{% if locked %}
+<p class="flash locked">🔒 {{ locked }} Nothing in this list can be changed; looking still works. <a href="{% url 'setup' client_type.pk %}#lock">Unlock it on the set-up page</a></p>
+{% endif %}
+
+{% for field in form %}{% for error in field.errors %}<p class="flash error">{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+<form method="get" class="bar">
+  <label>{{ form.assigned.label }} {{ form.assigned }}</label>
+  <label>Region {{ form.region }}</label>
+  <label>{{ form.q.label }} {{ form.q }}</label>
+  <button>Apply</button>
+  <a class="button ghost" href="{% url 'board' client_type.pk %}">Reset</a>
+</form>
+<p class="muted">One column per label, in the order of Settings → Labels. {% if not locked %}Move a card with its label box, or drag it to another column. {% endif %}Each column shows up to {{ most }} rows, the latest changed first.</p>
+
+{# data-live: kept for the tests; the board refreshes itself in place with the rest of the page (live.js). #}
+<div class="board" data-live="{% url 'live' client_type.pk %}">
+  {% for column in columns %}
+  <section class="board-col{% if column.colour %} c-{{ column.colour }}{% endif %}" data-board-column="{{ column.value }}" aria-labelledby="col-{{ column.value }}">
+    <h2 id="col-{{ column.value }}">{% if column.colour %}<i class="dot" aria-hidden="true"></i>{% endif %}{{ column.name }} <span>{{ column.count }}</span></h2>
+    <ul class="board-cards">
+      {% for lead, title in column.cards %}
+      <li class="board-card" id="card-{{ lead.pk }}" data-board-card="{{ lead.pk }}">
+        <a href="{% url 'lead' client_type.pk lead.pk %}"><b>No. {{ lead.number }}</b>{% if title %} {{ title|truncatechars:70 }}{% endif %}</a>
+        <small>{{ lead.region.name|default:"No region" }} · {{ lead.assigned_to.username|default:"nobody" }}</small>
+        {% if lead.next_due %}<small{% if lead.next_due < today %} class="late"{% endif %}>Next follow-up {{ lead.next_due|date:"D j M" }}{% if lead.next_due < today %} · overdue{% endif %}</small>{% endif %}
+        {% if lead.sheet.locked_at %}
+        <small>🔒 {{ lead.sheet.region.name }} · {{ lead.sheet }} is locked</small>
+        {% elif not locked %}
+        <form method="post" action="{% url 'board_move' client_type.pk %}">
+          {% csrf_token %}
+          <input type="hidden" name="lead" value="{{ lead.pk }}">
+          <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+          <input type="hidden" name="qs" value="{{ qs }}">
+          <select name="status" data-label aria-label="Move No. {{ lead.number }} to">
+            {% for value, name in choices %}<option value="{{ value }}"{% if value == column.value %} selected{% endif %}>{{ name }}</option>{% endfor %}
+          </select>
+          <noscript><button class="chip">Move</button></noscript>
+        </form>
+        {% endif %}
+      </li>
+      {% empty %}
+      <li class="muted">No rows here.</li>
+      {% endfor %}
+    </ul>
+    {% if column.more > 0 %}<a href="{{ column.more_url }}">+ {{ column.more }} more: open in the table</a>{% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}

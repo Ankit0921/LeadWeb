@@ -1,0 +1,120 @@
+/* CRM pages: the lead record, adding and changing a lead, follow-ups, the board, the dashboard and the search box.
+   Loaded after app.css and built on its cards, rows and buttons. Nothing loaded from elsewhere, no inline style (CSP). */
+
+main h1 { overflow-wrap: anywhere; }  /* a long first cell in the heading wraps instead of widening the page */
+
+/* the lead record: one column on narrow screens; details on the left and the daily work on the right on wide ones */
+.record { display: grid; gap: 1.25rem; align-items: start; }
+@media (min-width: 1000px) { .record { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); } }
+
+/* every column title with its full cell text, then the row's own facts */
+.cells { margin: 0; }
+.cells > div { padding: .55rem 0; border-bottom: 1px solid var(--line); }
+.cells > div:last-child { border-bottom: 0; }
+.cells dt { font-size: .76rem; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.cells dd { margin: .1rem 0 0; overflow-wrap: anywhere; }
+
+/* forms: boxes for long text and days look like the other boxes */
+textarea:not(.copy), input[type=date] { padding: .5rem .65rem; border: 1px solid var(--field); border-radius: 8px; background: #fff; color: var(--ink); font: inherit; min-width: 0; }
+textarea:not(.copy) { width: 100%; resize: vertical; font-weight: 400; }
+textarea:focus-visible, input[type=date]:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.log-kinds { gap: .4rem 1.1rem; }
+/* call results: one row of pills that wrap on a phone; the chosen one is filled */
+.log-results { gap: .4rem; }
+.log-results label.tick { padding: .25rem .75rem .25rem .55rem; border: 1px solid var(--field); border-radius: 99px; background: var(--surface); font-size: .86rem; }
+.log-results label.tick:has(:checked) { border-color: var(--brand); background: var(--brand-soft); color: var(--brand-dark); font-weight: 600; }
+.next { min-width: 0; margin: 0; padding: 0; border: 0; }
+.next legend { padding: 0; margin-bottom: .4rem; font-size: .8rem; font-weight: 600; color: var(--muted); }
+.next .grow { flex: 1 1 12rem; }
+.cells-form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(16rem, 100%), 1fr)); gap: .9rem 1rem; }
+
+/* open follow-ups: an overdue day in red, said in words too */
+.record .list li { flex-wrap: wrap; }
+.record .list li > span { min-width: 0; overflow-wrap: anywhere; }
+.late { color: var(--danger); }
+
+/* the timeline, newest first: one entry per line along a thin rail */
+.timeline { list-style: none; margin: 0; padding: 0; }
+.timeline li { position: relative; padding: 0 0 1rem 1.1rem; border-left: 2px solid var(--line); }
+.timeline li:last-child { padding-bottom: 0; }
+.timeline li::before { content: ""; position: absolute; left: -6px; top: .45rem; width: 10px; height: 10px; border-radius: 50%; background: var(--brand); }
+.timeline p { margin: .15rem 0 0; overflow-wrap: anywhere; }
+.timeline .meta { margin: 0; color: var(--muted); font-size: .84rem; }
+.timeline .meta b { color: var(--ink); }
+.timeline .summary { margin-top: .4rem; padding: .45rem .7rem; border-left: 3px solid var(--field); border-radius: 6px; background: var(--bg); }
+.timeline .summary small { font-weight: 600; color: var(--muted); }
+
+/* follow-ups: on the follow-ups page, in "Your day" on the home page and on a lead's page */
+.day { margin-bottom: 2rem; }
+.follow-ups li { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: .3rem 1rem; }
+.follow-ups .due { flex: 0 0 8.5rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.follow-ups .what { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.follow-ups .what a { display: block; font-size: .88rem; }
+.follow-ups small { flex: 1 1 10rem; }
+.fu-acts { margin-left: auto; gap: .5rem .9rem; align-items: center; }
+.fu-acts form { display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+.fu-acts button:not(.link) { padding: .3rem .8rem; font-size: .86rem; }
+.fu-acts input[name=note] { width: 12rem; padding: .3rem .55rem; font-size: .86rem; }
+.links a.late, .links a.late span { color: var(--danger); }
+
+/* the badge of "Follow-ups" in the left menu: what is due today or earlier. In the narrow strip it sits on the icon. */
+.menu nav > a { position: relative; }
+.menu .badge { margin-left: auto; min-width: 1.4rem; padding: .05rem .45rem; border-radius: 99px; background: var(--danger); color: #fff; font-size: .74rem; font-weight: 700; text-align: center; }
+@container (max-width: 120px) { .menu .badge { position: absolute; top: .1rem; right: .35rem; min-width: 0; padding: 0 .3rem; font-size: .66rem; } }
+
+/* the board: one column per label. The columns scroll sideways inside the board box, so the page itself never does. */
+.board { display: flex; align-items: flex-start; gap: 1rem; margin-top: 1rem; padding-bottom: .75rem; overflow-x: auto; overscroll-behavior-x: contain; }
+/* a phone shows one whole column beside the menu strip */
+.board-col { flex: 0 0 min(17rem, calc(100vw - 7rem)); display: flex; flex-direction: column; gap: .7rem; padding: .85rem; border-top: 4px solid var(--c, var(--field)); border-radius: var(--radius); background: #eceff4; }
+.board-col.over { outline: 2px dashed var(--brand); outline-offset: -2px; background: var(--brand-soft); }
+.board-col h2 { display: flex; align-items: center; gap: .45rem; font-size: .92rem; }
+.board-col h2 span { margin-left: auto; padding: 0 .5rem; border-radius: 99px; background: var(--surface); color: var(--soft-ink); font-size: .8rem; }
+.board-col > a { font-size: .86rem; }
+.board-cards { display: flex; flex-direction: column; gap: .55rem; margin: 0; padding: 0; list-style: none; }
+.board-cards > .muted { font-size: .86rem; }
+.board-card { display: flex; flex-direction: column; gap: .3rem; padding: .7rem .8rem; border: 1px solid var(--line); border-left: 3px solid var(--c, var(--line)); border-radius: 10px; background: var(--surface); box-shadow: 0 1px 2px rgb(16 24 40 / .06); overflow-wrap: anywhere; }
+.board-card[draggable=true] { cursor: grab; }
+.board-card.dragging { opacity: .45; }
+.board-card:target { box-shadow: 0 0 0 2px var(--brand); }
+.board-card > a { color: var(--ink); font-size: .9rem; }
+.board-card > a b { color: var(--brand-dark); }
+.board-card small { font-size: .8rem; }
+.board-card form { display: flex; align-items: center; gap: .4rem; }
+.board-card select { flex: 1 1 auto; padding-block: .25rem; font-size: .82rem; }
+
+/* the search box of the top bar, on every signed-in page: at the right of the clocks; its own line in small windows */
+.find { position: relative; margin-left: auto; }
+/* the leads found while typing in the search box (live.js): text only, one line each */
+#find-list { position: absolute; z-index: 30; top: calc(100% + .3rem); right: 0; width: min(30rem, 92vw); margin: 0; padding: .3rem; list-style: none; background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgb(16 24 40 / .14); }
+#find-list li { padding: .45rem .65rem; border-radius: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: .88rem; cursor: pointer; }
+#find-list li:hover, #find-list [aria-selected="true"] { background: var(--brand-soft); color: var(--brand-dark); }
+#find-list [aria-disabled="true"] { color: var(--muted); background: none; cursor: default; }
+.find input { appearance: none; width: 16rem; padding: .42rem .9rem; border: 1px solid var(--field); border-radius: 99px; background: #fff; color: var(--ink); font: inherit; font-size: .88rem; }
+@media (max-width: 699px) { .find { flex: 1 1 100%; margin-left: 0; } .find input { width: 100%; } #find-list { left: 0; width: auto; } }
+td.cells-3 { max-width: 60ch; }
+
+/* the dashboard: six tiles, then the pipeline, the team and the tables. A bar takes its label's colour (--c). */
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(8rem, 100%), 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+.tile { display: flex; flex-direction: column; gap: .15rem; padding: 1rem 1.15rem; color: var(--soft-ink); }
+a.tile:hover { text-decoration: none; border-color: var(--brand); }
+.tile b { color: var(--ink); font-size: 1.75rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.tile span { font-size: .84rem; }
+.tile.late b { color: var(--danger); }
+.reports { margin-bottom: 1.25rem; }
+.spread { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .3rem 1rem; }
+.stages li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(3rem, 2fr) auto; align-items: center; gap: .75rem; }
+.stages .name { display: flex; align-items: center; gap: .45rem; min-width: 0; overflow-wrap: anywhere; }
+.stages progress { width: 100%; accent-color: var(--c, var(--muted)); }
+td.share { max-width: none; white-space: nowrap; }
+td.share progress { width: 6rem; vertical-align: middle; accent-color: var(--green); }
+
+/* a drop-down never widens the page: as wide as its longest choice at most the width of its row (375 px phones) */
+select { max-width: 100%; }
+/* "Nothing changed" and other plain notices: blue, so a no-op does not read as a green "saved" */
+.flash.info { background: #eef2fb; color: #2a3a63; border-color: #cfd8ef; }
+
+/* build 10: who is "on" a lead (a tag beside the row number, filled in live), "Repeat of No. X", switched-off buttons */
+.on-it { display: inline-block; margin-left: .3rem; padding: 0 .45rem; border-radius: 99px; background: #fff3d6; color: #6b4a00; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+.on-it:empty { display: none; }
+.repeat { display: inline-block; margin-left: .3rem; padding: 0 .45rem; border-radius: 99px; background: #fdeceb; color: #8f241d; font-size: .72rem; font-weight: 600; white-space: nowrap; }
+button:disabled, .button[aria-disabled=true] { opacity: .5; cursor: not-allowed; }

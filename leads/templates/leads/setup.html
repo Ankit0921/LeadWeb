@@ -1,0 +1,142 @@
+{% extends "leads/base.html" %}
+{% block title %}Set up {{ client_type.name }} · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ client_type.name }} <small>set-up</small></h1>
+  <div class="row">
+    <a class="button" href="{{ request.get_full_path }}" title="Fetch everyone's latest changes from the database">⟳ Sync</a>
+    <small data-synced>Synced {{ seen|date:"H:i:s" }} Nepal time</small>
+    <a class="button ghost" href="{% url 'leads' client_type.pk %}">← Back to the {{ total }} leads</a>
+  </div>
+</div>
+<div class="grid">
+  {% if client_type.locked_at %}
+  <section class="card stack wide locked" id="lock">
+    <h2>🔒 This list is locked</h2>
+    <p>Locked by <b>{{ client_type.locked_by.username|default:"someone" }}</b> on {{ client_type.locked_at|date:"j M Y, H:i" }} Nepal time. Nobody can change its rows, labels, regions or who has what, and nothing can be imported into it. Looking, copying and downloading still work.</p>
+    <form method="post" action="{% url 'unlock' client_type.pk %}" class="row">
+      {% csrf_token %}
+      <label>Password of this lock <input type="password" name="password" autocomplete="off" required></label>
+      <button>Unlock</button>
+    </form>
+    <p>Password forgotten? Inside the site there is no way round it. Only the host can remove a lock, on the server laptop itself.</p>
+  </section>
+  {% else %}
+  <section class="card stack">
+    <h2>Import CSV or Excel</h2>
+    <form method="post" action="{% url 'import' client_type.pk %}" enctype="multipart/form-data" class="stack" data-reload>
+      {% csrf_token %}
+      <input type="hidden" name="nonce" value="{{ nonce }}">
+      <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+      {% include "leads/_drop.html" with file=import_form.file %}
+      <label>Region for every row in this file {{ import_form.region }}</label>
+      <label>Or a new region, typed here {{ import_form.new_region }}</label>
+      <div class="row ticks">
+        <span class="bar-title">Then divide this region's unlabeled rows between <small>(optional)</small></span>
+        {% for person, tick in import_form.ticks %}<label class="tick">{{ tick }} {{ person.username }}</label>{% endfor %}
+      </div>
+      <button>Import all rows</button>
+    </form>
+    <ul class="tips">
+      <li>The first row holds the column titles. Every column and every row comes in.</li>
+      <li>Excel: the first sheet is used. Up to {{ max_mb }} MB and {{ max_rows }} rows per file.</li>
+      <li>Tick people under the region to divide that region's unlabeled rows between them as soon as the file is in, like Divide with that region. Leave them unticked to divide later.</li>
+      <li>A big file can take a minute. Press Import once and wait.</li>
+      <li>Drop the file in last: any other button on this page reloads it, and a reload empties the box.</li>
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="card stack">
+    <h2 id="regions">Regions</h2>
+    <ul class="list">
+      {% for region in regions %}
+      <li>
+        <span>{{ region.name }} <small>{{ region.total }} leads</small></span>
+        {% if not region.total and not client_type.locked_at and regions|length > 1 %}
+        <form method="post" action="{% url 'region_delete' client_type.pk region.pk %}">{% csrf_token %}<button class="link">Remove</button></form>
+        {% endif %}
+      </li>
+      {% empty %}
+      <li class="muted">No regions yet.</li>
+      {% endfor %}
+    </ul>
+    {% if not client_type.locked_at %}
+    <form method="post" action="{% url 'region_add' client_type.pk %}" class="row">
+      {% csrf_token %}
+      {{ region_form.name }}
+      <button>Add region</button>
+    </form>
+    {% endif %}
+  </section>
+
+  {% if total %}{# "Who has what" and Divide appear only once a file has brought rows in #}
+  <section class="card stack">
+    <h2>Who has what</h2>
+    <ul class="list">
+      {% for holder in holders %}
+      <li><span>{{ holder.username|default:"Nobody yet" }}{% if holder.user_id and not holder.is_active %} (switched off){% endif %} <small>{{ holder.unlabeled }} still unlabeled</small></span><b>{{ holder.total }}</b></li>
+      {% endfor %}
+    </ul>
+    <p class="muted">Giving rows leaves each person a pin on their home page. Rows given again to someone else simply move; the old pin disappears when none of its rows are left.</p>
+  </section>
+  {% endif %}
+
+  {% if not client_type.locked_at %}
+  {% include "leads/_give.html" with box="card stack" %}
+
+  <section class="card stack" id="lock">
+    <h2>Lock this list</h2>
+    <form method="post" action="{% url 'lock' client_type.pk %}" class="stack">
+      {% csrf_token %}
+      <label>Password for this lock <input type="password" name="password1" autocomplete="new-password" required></label>
+      <label>The same password again <input type="password" name="password2" autocomplete="new-password" required></label>
+      <button>Lock</button>
+    </form>
+    <p class="muted">A locked list can still be looked at, copied and downloaded, but nobody can change anything in it until it is unlocked with this password. Everyone sees who locked it and when. Keep the password: inside the site there is no way round it.</p>
+  </section>
+
+  <section class="card stack" id="delete">
+    <h2>Delete</h2>
+    <form method="post" action="{% url 'type_delete' client_type.pk %}" class="stack">
+      {% csrf_token %}
+      <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+      <label>What to delete {{ delete_form.what }}</label>
+      <label><span>Type the name <b>{{ client_type.name }}</b> to confirm</span> {{ delete_form.name }}</label>
+      <button class="button ghost danger">Delete for good</button>
+    </form>
+    <p class="muted">Deleted rows cannot be brought back. The whole client type takes its regions, rows and pins with it. A region takes its own rows with it; the only region of a client type stays, empty.</p>
+  </section>
+  {% endif %}
+
+  <section class="card stack wide">
+    <h2>Pins in this client type</h2>
+    <ul class="list">
+      {% for pin in pins %}
+      <li><span>📌 {{ pin.user.username }}: No. {{ pin.n_from }} to {{ pin.n_to }} <small>{{ pin.count }} rows</small></span><small>last given by {{ pin.created_by.username|default:"someone" }}, {{ pin.created_at|date:"j M Y, H:i" }}</small></li>
+      {% empty %}
+      <li class="muted">No rows have been given yet.</li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  {% if client_type.columns %}
+  <section class="card stack" id="phone">
+    <h2>Phone column</h2>
+    {% if client_type.locked_at %}<p>Phone numbers are in: {{ phone_form.title|default:"no column" }}</p>{% else %}
+    <form method="post" action="{% url 'phone_column' client_type.pk %}" class="row">
+      {% csrf_token %}
+      <label>{{ phone_form.column.label }} {{ phone_form.column }}</label>
+      <button>Save</button>
+    </form>
+    {% endif %}
+    <p class="muted">A row whose phone number is already on an older row of this list is marked “Repeat of No. …” in the table. The last 9 digits are compared, so +44 1622 000111 and 01622 000111 match. Every row of a file still comes in. An import picks this column by its title (phone, mobile, tel, cell, WhatsApp, contact number) until one is chosen here.</p>
+  </section>
+  {% endif %}
+
+  <section class="card stack">
+    <h2>Columns in this client type</h2>
+    <p>{% for title in client_type.columns %}<span class="tag">{{ title }}</span>{% empty %}<span class="muted">None yet. They come from the first import.</span>{% endfor %}</p>
+  </section>
+</div>
+{% endblock %}

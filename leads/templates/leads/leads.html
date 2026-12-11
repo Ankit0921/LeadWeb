@@ -1,0 +1,201 @@
+{% extends "leads/base.html" %}
+{% block title %}{{ client_type.name }} · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{{ client_type.name }}{% if files.name %} <small>{{ files.name }}</small>{% endif %}</h1>
+  <div class="row">
+    <a class="button" href="{{ request.get_full_path }}" title="Fetch everyone's latest changes from the database">⟳ Sync</a>
+    <small data-synced>Synced {{ seen|date:"H:i:s" }} Nepal time</small>
+    <a class="button ghost" href="{% url 'board' client_type.pk %}">Board</a>
+    <a class="button ghost" href="{% url 'setup' client_type.pk %}">Import, regions, divide, lock</a>
+    {% if not client_type.locked_at %}<a class="button" href="{% url 'lead_add' client_type.pk %}">+ Add lead</a>{% endif %}
+  </div>
+</div>
+{% if client_type.locked_at %}
+<p class="flash locked">🔒 Locked by {{ client_type.locked_by.username|default:"someone" }} on {{ client_type.locked_at|date:"j M Y, H:i" }} Nepal time. Nothing in this list can be changed; looking, copying and downloading still work. <a href="{% url 'setup' client_type.pk %}#lock">Unlock it on the set-up page</a></p>
+{% endif %}
+{% if files.locked %}
+<p class="flash locked">🔒 {{ files.locked }} Its rows cannot be changed; looking, copying and downloading still work. Unlock it under the table.</p>
+{% endif %}
+{% if team.divided or team.button and not client_type.locked_at %}
+<div class="team">
+  {% if team.divided %}
+  <p>Divided: {% for name, count in team.left %}{{ name }} {{ count }} left{% if not forloop.last or team.free %} · {% endif %}{% endfor %}{% if team.free %}nobody yet {{ team.free }}{% endif %}{% if not team.unlabeled %}no unlabeled rows are left{% endif %}{% if team.locked_unlabeled %} ({{ team.locked_unlabeled }} more in locked files){% endif %}.
+    <a href="{% url 'setup' client_type.pk %}#divide">Change who works on this list</a></p>
+  {% else %}
+  <p>{% for name, when in team.others %}{{ name }}{% if not forloop.last %}, {% endif %}{% endfor %} labeled rows in this list today (last at {% for name, when in team.others %}{{ when }}{% if not forloop.last %}, {% endif %}{% endfor %}). So that you do not call the same people:</p>
+  {% endif %}
+  {% if team.button and not client_type.locked_at %}
+  <form method="post" action="{% url 'allocate' client_type.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="split">
+    <input type="hidden" name="back" value="leads">
+    <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+    {% for person in team.people %}<input type="hidden" name="pick_{{ person.pk }}" value="on">{% endfor %}
+    <button>{% if team.button == "divide" %}Divide the {{ team.unlabeled }} unlabeled rows between {{ team.names|join:", " }} and me{% elif team.names %}Divide again between {{ team.names|join:", " }} and me{% elif team.free %}Give me the {{ team.free }} unlabeled row{{ team.free|pluralize }} nobody has{% else %}Divide again{% endif %}</button>
+  </form>
+  {% endif %}
+</div>
+{% endif %}
+
+{# One row: All, Unlabeled, All labeled and each label, counted in every filter but these; then "+ Label". #}
+<nav class="tabs" aria-label="Rows by label">
+  {% for value, key, name, colour, count, on in label_row %}
+  <a href="{% querystring tab=value status=key|default:None page=None %}"{% if on %} class="on" aria-current="page"{% endif %}>{% if colour %}<i class="dot c-{{ colour }}" aria-hidden="true"></i>{% endif %}{{ name }} <span>{{ count }}</span></a>
+  {% endfor %}
+  {# The id keeps it open while live.js draws the page again. Labels are the same for every client type. #}
+  <details class="add-label" id="add-label">
+    <summary>+ Label</summary>
+    <div class="give-box">
+      <form method="post" action="{% url 'labels' %}" class="stack">
+        {% csrf_token %}
+        <input type="hidden" name="back" value="{{ client_type.pk }}">
+        <input type="hidden" name="qs" value="{{ request.GET.urlencode }}">
+        <label>Name of the new label {{ label_form.name }}</label>
+        <div class="swatches" role="radiogroup" aria-label="Colour of the new label">{{ label_form.colour }}</div>
+        <button>Add label</button>
+      </form>
+      <p class="muted">A new label is there for every client type at once. <a href="{% url 'labels' %}">Rename, recolour or remove labels →</a></p>
+    </div>
+  </details>
+</nav>
+
+{% for field in form %}{% for error in field.errors %}<p class="flash error">{{ field.label }}: {{ error }}</p>{% endfor %}{% endfor %}
+<div class="bar">
+{# The filter form lays its boxes straight into the bar (class in-bar), so the Divide box can sit beside them without being part of it: a form inside a form is not allowed. #}
+<form method="get" class="in-bar">
+  <input type="hidden" name="tab" value="{{ tab }}">
+  {% if sheet %}<input type="hidden" name="sheet" value="{{ sheet }}">{% endif %}
+  <label>{{ form.status.label }} {{ form.status }}</label>
+  <label>Region {{ form.region }}</label>
+  <label>{{ form.assigned.label }} {{ form.assigned }}</label>
+  <label>{{ form.n_from.label }} {{ form.n_from }}</label>
+  <label>{{ form.n_to.label }} {{ form.n_to }}</label>
+  <label>{{ form.q.label }} {{ form.q }}</label>
+  <details>
+    <summary>Columns to show</summary>
+    <div class="checks">{{ form.c }}<p class="muted">Tick none to show them all.</p></div>
+  </details>
+  <button>Apply</button>
+  <a class="button ghost" href="{% url 'leads' client_type.pk %}">Reset</a>
+</form>
+{% if team.total and not client_type.locked_at %}
+<details class="give">
+  <summary>Divide</summary>
+  <div class="give-box">{% include "leads/_give.html" with box="stack" back="leads" total=team.total unlabeled=team.unlabeled locked_unlabeled=team.locked_unlabeled %}</div>
+</details>
+{% endif %}
+</div>
+
+<form method="post">
+  {# The first button of a form is the one a browser presses when Enter is hit in one of its boxes. This unseen one does nothing (views._change_leads), so a change or a delete of many rows always takes a real click. #}
+  <button name="noop" value="1" class="unseen" tabindex="-1" aria-hidden="true">Nothing</button>
+  {% csrf_token %}
+  <input type="hidden" name="qs" value="{{ request.GET.urlencode }}">
+  <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+  <input type="hidden" name="shown" value="{{ page.paginator.count }}">
+  <label class="inline pick">For these rows {{ bulk.scope }}</label>
+  {% if not client_type.locked_at %}
+  <details class="fold" id="fold-change">
+  <summary>Change, give or delete them</summary>
+  <div class="bar bulk">
+    <label>{{ bulk.status.label }} {{ bulk.status }}</label>
+    <label>Region {{ bulk.region }}</label>
+    <label>{{ bulk.assign.label }} {{ bulk.assign }}</label>
+    <button name="bulk" value="1">Apply change</button>
+    <label class="danger">{{ bulk.confirm_delete.label }} {{ bulk.confirm_delete }}</label>
+    <button name="delete" value="1" class="button ghost danger">Delete rows</button>
+  </div>
+  </details>
+  {% endif %}
+  <details class="fold" id="fold-copy">
+  <summary>Copy, download or export them to Excel</summary>
+  <div class="bar bulk">
+    <span class="bar-title">Copy the chosen rows</span>
+    <details>
+      <summary>Columns to take</summary>
+      <div class="checks">{% for title in client_type.columns %}<label><input type="checkbox" name="take" value="{{ forloop.counter0 }}"> {{ title }}</label>{% endfor %}<p class="muted">Tick one or more. Tick none to take the columns shown.</p></div>
+    </details>
+    <label class="tick"><input type="checkbox" name="titles" checked> Column titles</label>
+    <label class="tick"><input type="checkbox" name="extras"> Add No., label, region, person</label>
+    <button formaction="{% url 'copy' client_type.pk %}">Copy</button>
+    <button formaction="{% url 'download' client_type.pk %}" class="button ghost" data-reload>Download CSV</button>
+    <button formaction="{% url 'excel' client_type.pk %}" class="button ghost" data-reload>Download Excel</button>
+  </div>
+  <div class="bar bulk">
+    <span class="bar-title">Everything in {{ client_type.name }}</span>
+    <button formaction="{% url 'excel' client_type.pk %}" name="full" value="1" class="button ghost" data-reload>Full report (Excel)</button>
+    <span class="muted">Every row and every column, with No., label, region and person, and a summary sheet with the counts. Ticks, filters and “Columns to show” do not matter here.</span>
+  </div>
+  </details>
+
+  <div class="scroll">
+    {# data-live: app.js fetches the labels and "on it" of these rows every 5 s, so other people's changes show without Sync. #}
+    <table data-live="{% url 'live' client_type.pk %}">
+      <thead>
+        <tr>
+          <th><label class="tick" title="Tick all rows on this page"><input type="checkbox" data-tick-all aria-label="Tick all rows on this page"> All</label></th><th>{% if files.sheet %}Row{% else %}No.{% endif %}</th><th>Label</th>
+          {% for title in columns %}<th>{{ title }}</th>{% endfor %}
+          <th>Region</th><th>Given to</th><th>Label changed (Nepal time)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for lead, mark, cells, on, repeat, place in rows %}
+        <tr id="lead-{{ lead.pk }}" class="{% if mark %}lab c-{{ mark.colour }}{% endif %}{% if lead.assigned_to_id and lead.assigned_to_id != user.pk %} theirs{% endif %}">
+          <td><input type="checkbox" name="ids" value="{{ lead.pk }}" aria-label="No. {{ lead.number }}"></td>
+          {# The link carries this table's filters: Save on the lead's page then opens the next lead of this list. #}
+          {# With a file open: its row in the file (1 to N, like the imported sheet), and the list-wide No. beside it. #}
+          <td class="num"><a href="{% url 'lead' client_type.pk lead.pk %}?back=leads&amp;qs={{ request.GET.urlencode|urlencode }}" title="Open No. {{ lead.number }}">{{ place|default:lead.number }}</a>{% if place %} <small>No. {{ lead.number }}</small>{% endif %}{% if lead.sheet.locked_at %} <small title="{{ lead.sheet.region.name }} · {{ lead.sheet }} is locked: its rows cannot be changed">🔒</small>{% endif %} <small class="on-it" data-on="{{ lead.pk }}">{{ on }}</small>{% if repeat %} <small class="repeat">Repeat of No. {{ repeat }}</small>{% endif %}</td>
+          <td class="label">
+            <select name="label_{{ lead.pk }}" data-label="{{ lead.pk }}" class="pill{% if mark %} lab c-{{ mark.colour }}{% endif %}" aria-label="Label of No. {{ lead.number }}"{% if client_type.locked_at or lead.sheet.locked_at %} disabled{% endif %}>
+              <option value="clear"{% if not lead.status %} selected{% endif %}>No label</option>
+              {% for label in labels %}<option value="{{ label.key }}"{% if lead.status == label.key %} selected{% endif %}>{{ label.name }}</option>{% endfor %}
+            </select>
+            {% if not client_type.locked_at and not lead.sheet.locked_at %}<noscript><button name="quick_row" value="{{ lead.pk }}" class="chip">Set</button></noscript>{% endif %}
+          </td>
+          {% for cell in cells %}<td title="{{ cell|truncatechars:300 }}">{{ cell|truncatechars:300|urlizetrunc:40 }}</td>{% endfor %}
+          <td>{{ lead.region.name }}</td>
+          <td>{{ lead.assigned_to.username }}</td>
+          <td class="when">{% if lead.status_changed_at %}{{ lead.status_changed_at|date:"j M Y, H:i" }} · {{ lead.status_changed_by.username }}{% endif %}</td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="99" class="muted">{% if form.cleaned_data.assigned == "me" %}None of your rows match. Choose Everyone under “Given to” to see the whole list.{% else %}No rows here. Import a file, or change the filters.{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+
+{# Under the table, like the sheet tabs of a workbook: the regions, then the chosen region's own files. #}
+{% if files.shown %}
+<nav class="sheets" aria-label="Regions">
+  {% for region, count, on in files.regions %}
+  <a href="{% querystring region=region.pk sheet=None page=None %}"{% if on %} class="on" aria-current="page"{% endif %}>{{ region.name }} <span>{{ count }}</span></a>
+  {% endfor %}
+</nav>
+{% endif %}
+{% if files.region %}
+<div class="files">
+  <nav class="sheets" aria-label="Files of {{ files.region.name }}">
+    <a href="{% querystring region=files.region.pk sheet=None page=None %}"{% if not files.sheet %} class="on" aria-current="page"{% endif %}>All {{ files.region.name }} <span>{{ files.all }}</span></a>
+    {% for file, count in files.files %}
+    <a href="{% querystring region=files.region.pk sheet=file.pk page=None %}"{% if file == files.sheet %} class="on" aria-current="page"{% endif %}>{% if file.locked_at %}🔒 {% endif %}{{ file }} <span>{{ count }}</span></a>
+    {% endfor %}
+  </nav>
+  {% if files.sheet and not client_type.locked_at %}{# one press, no password: a guard against slips, not against people #}
+  <form method="post" action="{% url 'file_lock' client_type.pk files.sheet.pk %}">
+    {% csrf_token %}
+    <input type="hidden" name="qs" value="{{ request.GET.urlencode }}">
+    {% if files.sheet.locked_at %}<button name="do" value="unlock" class="button ghost">Unlock {{ files.sheet }}</button>{% else %}<button name="do" value="lock" class="button ghost">🔒 Lock {{ files.sheet }}</button>{% endif %}
+  </form>
+  {% endif %}
+  {% if files.locked %}<p class="muted">🔒 {{ files.locked }} Its rows cannot be changed.</p>{% endif %}
+</div>
+{% endif %}
+
+<nav class="pages">
+  {% if page.has_previous %}<a class="button ghost" href="{% querystring page=page.previous_page_number %}">← Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} rows</span>
+  {% if page.has_next %}<a class="button ghost" href="{% querystring page=page.next_page_number %}">Next →</a>{% endif %}
+</nav>
+{% endblock %}

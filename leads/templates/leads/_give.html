@@ -1,0 +1,87 @@
+{# The ways to give rows out. Cards on the set-up page (box="card stack"), and the Divide box in the filter bar of #}
+{# the lead table (box="stack", back="leads": each form then returns to the table). Needs client_type, give, seen, #}
+{# total and unlabeled (outside locked files; locked_unlabeled: inside them). The server checks all of it again. #}
+{% if total %}
+<section class="{{ box }}" id="divide">
+  <h2>Divide this list</h2>
+  {% if not unlabeled %}
+  <p class="muted">{% if locked_unlabeled %}Every unlabeled row is in a locked file, so nothing can be divided until it is unlocked.{% else %}Every row has a label, so nothing is left to divide. Import new rows, and Divide opens here again.{% endif %}</p>
+  {% elif unlabeled == 1 %}
+  <p class="muted">Only 1 row is unlabeled, and one row cannot be divided. To hand it to one person, use “Give rows: exact row numbers”.</p>
+  {% else %}
+  <form method="post" action="{% url 'allocate' client_type.pk %}" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="split">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+    {% for person, pick, count, first, last in give.boxes %}
+    <label class="tick">{{ pick }} {{ person.username }}</label>
+    {% endfor %}
+    {% if give.regions|length > 1 %}
+    <label>Only this region {{ give.region }}</label>
+    <button>Divide the unlabeled rows</button>
+    {% else %}
+    <button>Divide the {{ unlabeled }} unlabeled rows</button>
+    {% endif %}
+  </form>
+  <p class="muted">{% if give.regions|length > 1 %}Choose a region to divide only its rows: the other regions stay as they are, so each region can have its own people. {% endif %}Tick everyone who works on this list{% if unlabeled < give.people|length %}, {{ unlabeled }} people at most: everyone ticked must get at least one row{% endif %}. Everyone ticked ends up with the same number of unlabeled rows and keeps the rows at the top of their own list. Labeled rows never move. Untick someone who has stopped to hand their unlabeled rows to the others. Press again when someone joins, stops, runs out, or a new file comes in.</p>
+  {% endif %}
+</section>
+
+<section class="{{ box }}" id="regions-give">
+  <h2>Give whole regions</h2>
+  <form method="post" action="{% url 'allocate' client_type.pk %}" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="region">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+    {% for region, to in give.region_boxes %}{% if region.total %}
+    <label class="inline"><span>{{ region.name }} <small>{{ region.total }} rows</small></span> {{ to }}</label>
+    {% endif %}{% endfor %}
+    <button>Give these regions</button>
+  </form>
+  <p class="muted">Every row of a region goes to the person chosen for it, labeled rows too, even rows someone else had. To share one region between several people, use Divide with that region.</p>
+</section>
+{% endif %}
+
+<section class="{{ box }}">
+  <h2>Give rows: a number each</h2>
+  <form method="post" action="{% url 'allocate' client_type.pk %}" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="count">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+    {% for person, pick, count, first, last in give.boxes %}
+    <label class="inline"><span>{{ person.username }}</span> {{ count }} <span>rows</span></label>
+    {% endfor %}
+    <label>Take them
+      <select name="start">
+        <option value="top">From the top (lowest No. first)</option>
+        <option value="bottom">From the bottom (highest No. first)</option>
+      </select>
+    </label>
+    <label>Rows to take from
+      <select name="pool">
+        <option value="free">Only rows nobody has yet</option>
+        <option value="all">All rows, also rows someone already has</option>
+      </select>
+    </label>
+    <button>Give these numbers of rows</button>
+  </form>
+  <p class="muted">Example: 5, 15 and 5 gives the first 5 rows to one person, the next 15 to the next, then 5 more. Leave a box empty to skip that person.</p>
+</section>
+
+<section class="{{ box }}">
+  <h2>Give rows: exact row numbers</h2>
+  <form method="post" action="{% url 'allocate' client_type.pk %}" class="stack">
+    {% csrf_token %}
+    <input type="hidden" name="mode" value="range">
+    {% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}
+    <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+    {% for person, pick, count, first, last in give.boxes %}
+    <label class="inline"><span>{{ person.username }}</span> {{ first }} <span>to</span> {{ last }}</label>
+    {% endfor %}
+    <button>Give these row numbers</button>
+  </form>
+  <p class="muted">Example: 1 to 10 for one person, 11 to 20 for another. These rows move to the person even if someone else had them.</p>
+</section>

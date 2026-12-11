@@ -1,0 +1,352 @@
+/* LeadWeb styles. One file, no web fonts, nothing loaded from elsewhere (CSP: default-src 'self'). */
+:root {
+  --bg: #f5f6f8;
+  --surface: #fff;
+  --ink: #161b26;
+  --soft-ink: #3a4353;
+  --muted: #667085;
+  --line: #e4e7ec;
+  --field: #d0d5dd;
+  --brand: #2f5bea;
+  --brand-dark: #2347c0;
+  --brand-soft: #eef2ff;
+  --danger: #b3261e;
+  --radius: 12px;
+  --pad: clamp(1rem, 3vw, 2.5rem);  /* breathing room left and right of the content */
+  --digits: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+  --green: #1b8748;
+  --amber: #f2b01e;
+}
+/* label colours (Label.Colour): --c strong for dots, the row's edge and its filled label box, --c-soft for the row,
+   --c-ink for text on --c. A colour is only ever one of these classes, never typed in (CSP: no inline style). */
+.c-blue { --c: #2f5bea; --c-soft: #e9eefe; }
+.c-green { --c: var(--green); --c-soft: #e4f6eb; }
+.c-red { --c: #c62828; --c-soft: #fdeaea; }
+.c-amber { --c: var(--amber); --c-soft: #fff6dc; --c-ink: #3a2900; }
+.c-orange { --c: #c8541f; --c-soft: #ffeee5; }
+.c-purple { --c: #7a3fd1; --c-soft: #f1eafd; }
+.c-teal { --c: #0b7a7a; --c-soft: #ddf3f2; }
+.c-pink { --c: #c2367a; --c-soft: #fce8f1; }
+.c-brown { --c: #8a5a2b; --c-soft: #f5ece2; }
+.c-grey { --c: #5f6c80; --c-soft: #eceff4; }
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }  /* a rule that sets display must not bring a hidden thing back */
+body { margin: 0; font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); background: var(--bg); }
+a { color: var(--brand); text-decoration: none; }
+a:hover { text-decoration: underline; }
+h1 { font-size: 1.6rem; line-height: 1.2; font-weight: 700; letter-spacing: -.02em; margin: 0; }
+h2 { font-size: 1.02rem; font-weight: 650; margin: 0; }
+small, .muted { color: var(--muted); font-weight: 400; }
+h1 small { font-size: .85rem; letter-spacing: 0; margin-left: .4rem; }
+
+/* page frame: the menu is attached to the left edge at full height, the content fills the rest.
+   --side is the menu's width: wide, or a narrow strip of icons. A person's choice (body.menu-small or
+   body.menu-big, set from the "menu" cookie) wins; without one, small windows get the narrow strip. */
+.app { --side: 236px; display: grid; grid-template-columns: var(--side) minmax(0, 1fr); min-height: 100vh; }
+@media (max-width: 899px) { .app { --side: 68px; } }
+.app.menu-small { --side: 68px; }
+.app.menu-big { --side: 236px; }
+@media (max-width: 699px) {  /* too small for both: the wide menu opens over the page, for one look */
+  .app.menu-big { --side: 68px; }
+  .app.menu-open .menu { position: fixed; z-index: 40; left: 0; width: 236px; box-shadow: 0 0 0 100vmax rgb(16 24 40 / .3); }
+}
+@media (prefers-reduced-motion: no-preference) { .app { transition: grid-template-columns .16s ease; } }
+.page { grid-column: 2; min-width: 0; }
+main { padding: 1.75rem var(--pad) 4rem; }
+
+.brand { font-size: 1.3rem; font-weight: 750; letter-spacing: -.02em; color: var(--ink); white-space: nowrap; }
+.brand:hover { text-decoration: none; }
+.brand b { color: var(--brand); font-weight: inherit; }
+
+/* left menu */
+.menu { position: sticky; top: 0; height: 100vh; container-type: inline-size; display: flex; flex-direction: column; gap: 1.6rem; padding: 1.15rem .75rem; background: var(--surface); border-right: 1px solid var(--line); overflow: hidden auto; }
+.menu .brand { padding: .15rem .7rem; }
+.menu nav, .foot { display: flex; flex-direction: column; gap: .2rem; }
+.foot { margin-top: auto; }
+.menu nav a, .menu button { display: flex; align-items: center; gap: .75rem; width: 100%; padding: .6rem .7rem; border: 0; border-radius: 9px; background: none; color: var(--soft-ink); font-size: .93rem; font-weight: 550; text-align: left; white-space: nowrap; }
+.menu nav a:hover, .menu button:hover { background: var(--bg); color: var(--ink); text-decoration: none; }
+.menu nav a.on { background: var(--brand-soft); color: var(--brand-dark); }
+.menu svg { flex: none; width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.menu .note { font-size: .76rem; line-height: 1.45; margin: .7rem .7rem 0; }
+/* "Leads" group: one entry per client type, each opening to its All / Unlabeled / Labeled rows */
+.menu .sub { display: flex; flex-direction: column; gap: .1rem; margin: .5rem 0; }
+.menu .group { margin: 0; padding: .3rem .7rem; color: var(--muted); font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.menu .sub summary { display: block; padding: .45rem .7rem; border: 0; border-radius: 9px; background: none; color: var(--soft-ink); font-size: .9rem; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; list-style: none; }
+.menu .sub summary::-webkit-details-marker { display: none; }
+.menu .sub summary::before { content: "▸"; display: inline-block; width: 1.1rem; color: var(--muted); }
+.menu .sub details[open] > summary::before { content: "▾"; }
+.menu .sub summary:hover { background: var(--bg); color: var(--ink); }
+.menu .sub details a { justify-content: space-between; padding: .38rem .7rem .38rem 1.8rem; font-size: .86rem; font-weight: 500; }
+.menu .sub a b, .menu .sub summary b { background: var(--brand-soft); color: var(--brand-dark); border-radius: 99px; padding: .05rem .5rem; font-size: .76rem; font-weight: 600; }
+/* "Labeled" inside an entry folds open to "All labeled" and one line per label */
+.menu .sub .labels summary { display: flex; align-items: center; padding-left: 1.15rem; font-size: .86rem; font-weight: 500; }
+.menu .sub .labels summary::before { width: .65rem; }
+.menu .sub .labels a { justify-content: flex-start; gap: .45rem; padding-left: 2.4rem; }
+.menu .sub summary b, .menu .sub .labels a b { margin-left: auto; }
+/* "Settings" group: Users, Activity, Change password; folds shut, keeps its icons in the narrow strip */
+.menu .set { margin-top: .5rem; }
+.menu .set a { margin-top: .2rem; }
+.menu .set > summary { display: block; border: 0; border-radius: 9px; background: none; list-style: none; }
+.menu .set > summary::-webkit-details-marker { display: none; }
+.menu .set > summary::before { content: "▸"; display: inline-block; width: 1.1rem; font-size: .9rem; line-height: 1; }
+.menu .set[open] > summary::before { content: "▾"; }
+.menu .set > summary:hover { color: var(--ink); }
+.who { display: flex; align-items: center; gap: .65rem; margin: 0 0 .6rem; padding: 0 .55rem .9rem; border-bottom: 1px solid var(--line); color: var(--muted); font-size: .78rem; line-height: 1.4; }
+.who i { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--brand-soft); color: var(--brand-dark); font: 700 .85rem/1 system-ui, sans-serif; }
+.who b { color: var(--ink); }
+.who span span { display: block; font-size: .74rem; }
+@container (max-width: 120px) {  /* the narrow strip: icons only, names in the tooltips */
+  .menu span, .menu .note, .menu .sub, .menu .group { display: none; }
+  .menu .set > summary { display: none; }
+  .menu .set::details-content { content-visibility: visible; }  /* Settings folded or not, its icons stay */
+  .menu .brand { padding-inline: 0; text-align: center; }
+  .menu nav a, .menu button, .who { justify-content: center; padding-inline: 0; }
+}
+
+/* top strip: the clocks */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.5rem; padding: .8rem var(--pad); border-bottom: 1px solid var(--line); background: rgb(245 246 248 / .92); backdrop-filter: blur(8px); }
+@media (min-width: 900px) {  /* wide screens: the clocks stay in view while a long list scrolls */
+  html { scroll-padding-top: 4.5rem; }
+  .top { position: sticky; top: 0; z-index: 20; }
+}
+
+/* clocks: flag, city, time. A click opens the list of cities for that country; Nepal (.home) is fixed on Kathmandu. */
+.clocks { display: flex; flex-wrap: wrap; gap: .5rem; }
+.clock summary, .clock.home { display: flex; align-items: center; gap: .5rem; list-style: none; padding: .35rem .75rem; border-color: var(--line); border-radius: 99px; background: var(--surface); color: var(--muted); font-size: .86rem; font-weight: 500; white-space: nowrap; }
+.clock summary::-webkit-details-marker { display: none; }
+.clock.home { margin: 0; border: 1px solid var(--line); }
+.clock.home img { border-radius: 0; box-shadow: none; }  /* the pennant is not a rectangle */
+.clock summary:hover, .clock[open] summary { border-color: var(--field); color: var(--ink); }
+.clock img { display: block; border-radius: 2px; box-shadow: 0 0 0 1px rgb(16 24 40 / .1); }
+.clock b { color: var(--ink); font: 600 .86rem/1 var(--digits); }
+.clock form { position: absolute; z-index: 30; top: calc(100% + 8px); left: 0; display: flex; flex-direction: column; gap: .7rem; min-width: 220px; padding: 1rem; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(16 24 40 / .14); }
+.clock:last-child form { left: auto; right: 0; }
+@media (max-width: 1099px) { .clock summary span, .clock.home span { display: none; } }  /* smaller windows: flag and time, so the strip stays one line while it sticks */
+@media (max-width: 699px) {  /* small windows: a city list hangs under the whole strip, so it cannot stick out of the page */
+  .clocks { position: relative; }
+  .clock { position: static; }
+  .clock form, .clock:last-child form { left: 0; right: 0; min-width: 0; }
+}
+
+/* signed out: the login and first-account pages */
+.door .page { grid-column: auto; }
+.door .top { justify-content: center; border: 0; background: none; padding-top: 3.5rem; }
+.door .brand { font-size: 1.7rem; }
+
+/* cards and layout */
+.head { display: flex; align-items: center; justify-content: space-between; gap: 1rem 1.5rem; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.head .row { align-items: center; }
+.card { min-width: 0; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.4rem 1.5rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 1.25rem; align-items: start; }
+.card > table { display: block; overflow-x: auto; }
+@media (min-width: 1000px) { .wide { grid-column: span 2; } }
+.narrow { max-width: 380px; margin: 1.5rem auto; }
+.stack { display: flex; flex-direction: column; gap: .9rem; }
+.stack > *, .links { margin: 0; }
+.row { display: flex; gap: .7rem; align-items: end; flex-wrap: wrap; }
+.big { font-size: 2rem; font-weight: 700; letter-spacing: -.02em; margin: .2rem 0 .6rem; }
+.big small { font-size: .9rem; letter-spacing: 0; }
+.links { display: flex; gap: .5rem 1.1rem; flex-wrap: wrap; }
+.regions { margin-top: .9rem; padding-top: .8rem; border-top: 1px solid var(--line); font-size: .9rem; }
+.regions::before { content: "Regions"; color: var(--muted); font-size: .78rem; font-weight: 600; }
+.links span, .tabs span { background: var(--brand-soft); color: var(--brand-dark); border-radius: 99px; padding: 0 .5rem; font-size: .8rem; margin-left: .15rem; }
+/* home page: the add box sits in the heading row; with no client types yet, one card says how to start */
+.add { flex-wrap: nowrap; }
+.add input { width: 17rem; }
+.add input[name=region] { width: 12rem; }
+@media (max-width: 699px) {  /* small windows: box and button share the width, each on its own line when needed */
+  .head .add { width: 100%; flex-wrap: wrap; }
+  .add input, .add button { flex: 1 1 12rem; width: auto; }
+}
+.head + .errorlist { margin: -.75rem 0 1.25rem; }
+.filter { align-items: center; margin-bottom: 1.25rem; }
+.filter input { width: 16rem; }
+.empty { grid-column: 1 / -1; display: flex; flex-direction: column; align-items: center; gap: .5rem; padding: 3rem 1.5rem; text-align: center; border: 2px dashed var(--field); }
+.empty svg { width: 44px; height: 44px; padding: 10px; border-radius: 12px; background: var(--brand-soft); fill: none; stroke: var(--brand); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.empty p { margin: 0; max-width: 46ch; }
+.empty ol { margin: .6rem 0 0; padding-left: 1.3rem; text-align: left; color: var(--soft-ink); }
+.empty li { padding: .15rem 0; }
+
+/* import box on the set-up page: the file input lies unseen over the whole dashed box, so the browser itself
+   opens the chooser on a click anywhere and takes a file dropped anywhere on it, with or without the script.
+   The input is required, so :valid means a file is in it: the box turns green and names the file. */
+.drop { position: relative; align-items: center; gap: .4rem; padding: 2rem 1.25rem 1.5rem; border: 2px dashed #b4c3f6; border-radius: 16px; background: linear-gradient(180deg, #f7f9ff, #eaf0ff); color: var(--soft-ink); font-size: .86rem; font-weight: 500; text-align: center; transition: border-color .15s, background .15s, box-shadow .15s, transform .15s; }
+.drop input { position: absolute; z-index: 1; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.drop svg { width: 58px; height: 58px; padding: 15px; margin-bottom: .35rem; border-radius: 50%; background: var(--brand); fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; box-shadow: 0 8px 20px rgb(47 91 234 / .3); transition: transform .15s; }
+.drop b { color: var(--ink); font-size: 1.05rem; font-weight: 650; overflow-wrap: anywhere; }
+.drop .pick { display: inline-block; margin-left: .3rem; padding: .32rem .95rem; border: 1px solid #c6d2fb; border-radius: 99px; background: #fff; color: var(--brand-dark); font-weight: 650; transition: background .15s, color .15s; }
+.drop .kinds { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; margin-top: .5rem; }
+.drop .kinds i { padding: .1rem .55rem; border: 1px solid #d5ddf8; border-radius: 6px; background: rgb(255 255 255 / .75); color: var(--muted); font: 600 .72rem/1.6 system-ui, sans-serif; letter-spacing: .04em; }
+.drop:hover, .drop.over { border-color: var(--brand); box-shadow: 0 10px 28px rgb(47 91 234 / .14); }
+.drop:hover .pick { background: var(--brand); border-color: var(--brand); color: #fff; }
+.drop.over { border-style: solid; background: #e2e9ff; transform: scale(1.015); }
+.drop.over svg { transform: translateY(-4px); }
+.drop:has(input:focus-visible) { outline: 2px solid var(--brand); outline-offset: 3px; }
+.drop input:invalid ~ .if-chosen, .drop input:invalid ~ .done, .drop input:valid ~ .if-empty, .drop input:valid ~ .up { display: none; }
+.drop:has(input:valid) { border: 2px solid #9fd8b4; background: linear-gradient(180deg, #f4fbf7, #e2f5e9); }
+.drop input:valid ~ svg { background: var(--green); box-shadow: 0 8px 20px rgb(27 135 72 / .28); }
+.drop input:valid ~ .if-chosen { color: #17603a; }
+.drop.bad { border-color: #e5b4af; background: #fdeceb; }
+.drop.bad svg { background: var(--danger); box-shadow: none; }
+.drop.bad b { color: var(--danger); }
+@media (prefers-reduced-motion: reduce) { .drop, .drop svg { transition: none; } .drop.over, .drop.over svg { transform: none; } }
+/* short tips under the import button */
+.tips { display: grid; gap: .45rem; margin: 0; padding: 0; list-style: none; color: var(--muted); font-size: .84rem; line-height: 1.45; }
+.tips li { position: relative; padding-left: 1.1rem; }
+.tips li::before { content: ""; position: absolute; left: .15rem; top: .55em; width: 6px; height: 6px; border-radius: 50%; background: #b4c3f6; }
+
+.list { list-style: none; margin: 0; padding: 0; }
+.list li { display: flex; justify-content: space-between; gap: 1rem; padding: .5rem 0; border-bottom: 1px solid var(--line); }
+.list li:last-child { border-bottom: 0; }
+.tag { display: inline-block; background: var(--brand-soft); color: var(--brand-dark); border-radius: 6px; padding: .1rem .5rem; margin: 0 .3rem .3rem 0; font-size: .82rem; }
+
+/* forms */
+label { display: flex; flex-direction: column; gap: .3rem; font-size: .8rem; font-weight: 600; color: var(--muted); }
+input, select, button { font: inherit; }
+input[type=text], input[type=password], input[type=number], input[type=file], select { padding: .5rem .65rem; border: 1px solid var(--field); border-radius: 8px; background: #fff; color: var(--ink); min-width: 0; }
+/* drop-downs draw their own arrow: the same in every browser, with room around it, in the text's colour (white on a coloured label) */
+select { appearance: none; padding-right: 2rem; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-size: 5px 5px; background-position: right calc(.75rem + 5px) center, right .75rem center; background-repeat: no-repeat; }
+label select { font-weight: 400; }
+input:focus-visible, select:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+button, .button { display: inline-block; padding: .52rem 1rem; border: 1px solid var(--brand); border-radius: 8px; background: var(--brand); color: #fff; font-weight: 600; cursor: pointer; }
+button:hover, .button:hover { background: var(--brand-dark); text-decoration: none; }
+.button.ghost { background: #fff; color: var(--brand-dark); border-color: var(--field); }
+.button.ghost:hover { background: var(--brand-soft); }
+button.link { background: none; border: 0; padding: 0; color: var(--brand); font-weight: 400; }
+button.link:hover { text-decoration: underline; }
+.errorlist { list-style: none; margin: 0; padding: 0; color: var(--danger); font-size: .85rem; }
+
+.flash { padding: .7rem 1rem; border-radius: 10px; margin: 0 0 1.25rem; background: #e6f6ec; color: #17603a; border: 1px solid #bfe6cd; }
+.flash.error { background: #fdeceb; color: #8f241d; border-color: #f3c4c0; }
+.flash.locked, .card.locked { background: #fff8e1; color: #5c4400; border-color: #f0d68a; }
+/* build 11: the message box at the top of every page (nav.js and live.js put their own lines in it too); the filters
+   apply as they change once live.js runs, so their Apply, Filter and Show buttons go; a press being saved */
+.msgs:empty { display: none; }
+.msgs:focus { outline: none; }
+.live-filters main form[method="get" i] > button { display: none; }
+html.busy, html.busy * { cursor: progress; }
+[aria-busy="true"] { opacity: .6; }
+
+/* status line above the lead table: is the list divided, who has how much left, the one-press Divide button */
+.team { display: flex; flex-wrap: wrap; align-items: center; gap: .7rem; margin-bottom: 1.25rem; color: var(--muted); font-size: .9rem; }
+.team p { margin: 0; }
+
+/* one row of tabs above the lead table: All / Unlabeled / All labeled / each label with its dot, then "+ Label" */
+.tabs { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; border-bottom: 1px solid var(--line); margin-bottom: 1.25rem; }
+.tabs a { display: inline-flex; align-items: center; gap: .4rem; padding: .55rem .9rem; color: var(--muted); font-weight: 600; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tabs a:hover { text-decoration: none; color: var(--ink); }
+.tabs a.on { color: var(--brand-dark); border-color: var(--brand); }
+/* "+ Label": its box opens under the whole row, over the page, like the Divide box */
+.tabs > details.add-label { position: static; }
+.add-label > summary { border: 0; background: none; color: var(--brand); list-style: none; }  /* its "+" is the marker */
+.add-label > summary::-webkit-details-marker { display: none; }
+.add-label[open] > summary { background: var(--brand-soft); color: var(--brand-dark); }
+.add-label .give-box { grid-template-columns: minmax(0, 26rem); }
+.dot { flex: none; display: inline-block; width: .6rem; height: .6rem; border-radius: 50%; background: var(--c); }
+
+/* filter bar and bulk-change bar */
+.bar { position: relative; display: flex; flex-wrap: wrap; gap: .9rem 1rem; align-items: end; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.1rem 1.25rem; margin-bottom: 1rem; }
+.in-bar { display: contents; }  /* the filter form: its boxes sit straight in the bar, beside the Divide box */
+/* one height for every box and button in a bar, so the titles above them line up (a select is shorter by default) */
+:is(.bar, .in-bar) > label > :is(input:not([type=checkbox]), select), :is(.bar, .in-bar) > :is(button, .button) { height: 2.5rem; padding-block: 0; }
+:is(.bar, .in-bar) > :is(button, .button) { display: inline-flex; align-items: center; }
+:is(.bar, .in-bar) > details > summary { padding-block: 0; line-height: calc(2.5rem - 2px); }
+/* Divide box at the end of the filter bar: opens under the whole bar, over the table; a second click closes it */
+.bar > details.give { position: static; }
+.give > summary { border-color: var(--brand); color: var(--brand-dark); }
+.give[open] > summary { background: var(--brand-soft); }
+.give-box { position: absolute; z-index: 6; top: calc(100% + 6px); left: 0; right: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: 1.25rem 1.75rem; padding: 1.25rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 12px 32px rgb(16 24 40 / .14); }
+.give-box .muted { font-size: .82rem; }
+.give-box input[type=number] { width: 5rem; }
+.bar input[type=number] { width: 6.5rem; }
+.bar input[type=text] { width: 11rem; }
+.bulk { background: none; border-style: dashed; border-color: var(--field); }
+.danger { color: var(--danger); margin-left: auto; }
+.danger + .danger { margin-left: 0; }  /* the Delete rows button sits right beside its word box */
+button.ghost.danger { border-color: #e5b4af; color: var(--danger); }
+button.ghost.danger:hover { background: #fdeceb; }
+.unseen { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; overflow: hidden; clip-path: inset(50%); }
+.bar .danger input { width: 7rem; border-color: #e5b4af; }
+details { position: relative; }
+/* the two tool boxes above the lead table stay folded until wanted, so the rows come first */
+.pick { width: fit-content; max-width: 100%; margin-bottom: .6rem; color: var(--soft-ink); }
+.pick select { min-width: 0; max-width: 100%; }  /* long "All rows in this filter" text: shrink, not scroll sideways at 375 px */
+.fold { margin-bottom: .5rem; }
+.fold > summary { width: fit-content; padding: .3rem 0; border: 0; background: none; color: var(--soft-ink); }
+.fold > summary:hover, .fold[open] > summary { color: var(--brand-dark); }
+.fold > .bar { margin: .5rem 0 .75rem; }
+.fold:last-of-type { margin-bottom: 1rem; }
+summary { cursor: pointer; padding: .5rem .75rem; border: 1px solid var(--field); border-radius: 8px; background: #fff; font-weight: 600; font-size: .9rem; }
+.checks { position: absolute; z-index: 5; top: calc(100% + 4px); left: 0; min-width: 250px; max-height: 340px; overflow: auto; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: .8rem; box-shadow: 0 12px 32px rgb(16 24 40 / .14); }
+.checks label { flex-direction: row; align-items: center; gap: .45rem; font-weight: 400; font-size: .9rem; color: var(--ink); padding: .15rem 0; }
+.checks p { margin: .5rem 0 0; font-size: .8rem; }
+
+/* copy page, tick boxes, people rows on the set-up page, pins */
+textarea.copy { width: 100%; font: 13px/1.45 var(--digits); padding: .8rem; border: 1px solid var(--field); border-radius: 8px; background: #fbfcfe; color: var(--ink); resize: vertical; }
+.bar-title { font-size: .8rem; font-weight: 600; color: var(--muted); align-self: center; }
+label.tick { flex-direction: row; align-items: center; gap: .45rem; font-weight: 400; font-size: .9rem; color: var(--ink); align-self: center; }
+.stack label.tick { align-self: flex-start; }
+label.inline { flex-direction: row; align-items: center; gap: .5rem; font-weight: 400; font-size: .9rem; color: var(--ink); }
+label.inline span:first-child { flex: 1; font-weight: 600; }
+label.inline input { width: 5.5rem; }
+.row.ticks .bar-title { flex-basis: 100%; }  /* the import box: the title on its own line, the tick boxes under it */
+th label.tick { font: inherit; color: inherit; }  /* the "All" tick box in the table header reads like the other titles */
+.pin { border-left: 4px solid var(--amber); }
+.pin p { margin: .4rem 0 0; }
+.pins { margin-bottom: 2.25rem; }
+
+/* tables */
+.scroll { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); }
+table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+th { text-align: left; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); white-space: nowrap; }
+th, td { padding: .65rem .85rem; border-bottom: 1px solid var(--line); }
+tbody tr:last-child td { border-bottom: 0; }
+td { max-width: 26ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tbody tr:hover td { background: #f6f8ff; }
+.num { color: var(--muted); font-variant-numeric: tabular-nums; }
+td.when, td.label, td.row, td.num { max-width: none; overflow: visible; }  /* td.num: the "on it" and "Repeat" tags */
+.when { color: var(--muted); font-size: .82rem; }
+tr:target td { box-shadow: inset 0 2px 0 var(--brand), inset 0 -2px 0 var(--brand); }
+tr.theirs td { color: var(--muted); }  /* a row given to someone else: still clickable, just quieter */
+
+/* a labeled row (class "lab" and its colour): whole row tinted, a bar of the label's colour on its left edge */
+tbody tr.lab td { background: var(--c-soft); }
+tr.lab td:first-child { box-shadow: inset 4px 0 0 var(--c); }
+/* the label box of a row: one drop-down, filled with its label's colour once a label is set */
+select.pill { min-width: 7.6rem; padding: .28rem 1.8rem .28rem .8rem; background-position: right calc(.7rem + 5px) center, right .7rem center; border-radius: 99px; font-size: .82rem; font-weight: 600; color: var(--muted); }
+select.pill.lab { background-color: var(--c); border-color: var(--c); color: var(--c-ink, #fff); }
+select.pill option { background: #fff; color: var(--ink); }  /* the open list stays plain, whatever the box's colour */
+select.pill:disabled { opacity: .75; }
+.chip { padding: .12rem .55rem; margin-left: .3rem; font-size: .75rem; border-radius: 99px; background: #fff; color: var(--muted); border: 1px solid var(--field); }
+.chip:hover { background: #fff; color: var(--ink); }
+
+.pages { display: flex; align-items: center; justify-content: center; gap: 1rem; margin: 1.5rem 0; color: var(--muted); }
+
+/* tabs under the table, like the sheets at the foot of a workbook: one per region, then that region's files */
+.sheets { display: flex; flex-wrap: wrap; gap: .25rem; margin: -1px 0 0 1rem; }
+.sheets a { padding: .4rem .95rem; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 8px 8px; background: #f2f4f7; color: var(--muted); font-size: .86rem; font-weight: 600; }
+.sheets a:hover { text-decoration: none; color: var(--ink); background: #fff; }
+.sheets a.on { position: relative; background: #fff; color: var(--brand-dark); box-shadow: inset 0 -3px 0 var(--brand); }
+.sheets span { margin-left: .2rem; color: var(--muted); font-size: .78rem; font-weight: 500; }
+/* under the region tabs: the chosen region's own files, the lock button of the open file and its lock line */
+.files { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .6rem 0 0 1rem; }
+.files .sheets { margin: 0; }
+.files .sheets a { border-top: 1px solid var(--line); border-radius: 8px; }
+.files p { margin: 0; flex-basis: 100%; }
+/* home page: the import box with its client type and region */
+.importer { margin-bottom: 1.25rem; }
+.importer > summary { width: fit-content; border-color: var(--brand); color: var(--brand-dark); }
+.importer[open] > summary { margin-bottom: 1rem; background: var(--brand-soft); }
+.importer form { margin-bottom: 1rem; }
+.importer .names label { flex: 1 1 14rem; }
+
+/* Labels page: one line per label (its colour, name, colour choice, rows, Save, Remove), and round colour swatches */
+.label-row { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .8rem; padding: .8rem 0; border-top: 1px solid var(--line); }
+.label-row .uses { white-space: nowrap; font-size: .88rem; }
+.label-row > .dot { width: .9rem; height: .9rem; }
+.label-row input[type=text] { width: 10rem; }
+.swatches > div { display: flex; flex-wrap: wrap; gap: .4rem; }
+label.swatch { display: block; }
+.swatch input { appearance: none; display: block; width: 1.35rem; height: 1.35rem; margin: 0; border-radius: 50%; background: var(--c); cursor: pointer; }
+.swatch input:checked { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--c); }

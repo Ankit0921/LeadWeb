@@ -1,0 +1,42 @@
+{% extends "leads/base.html" %}
+{# No lead text in the title: page titles end up in the browser's history. #}
+{% block title %}Follow-ups · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Follow-ups <small>{% for value, name in people %}{% if value == whose %}{% if value == "me" %}yours{% elif value == "all" %}everyone's{% else %}{{ name }}'s{% endif %}{% endif %}{% endfor %}</small></h1>
+  <form method="get" class="row filter">
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <select name="whose" aria-label="Whose follow-ups">
+      {% for value, name in people %}<option value="{{ value }}"{% if value == whose %} selected{% endif %}>{{ name }}</option>{% endfor %}
+    </select>
+    <button>Show</button>
+  </form>
+</div>
+<nav class="tabs" aria-label="Follow-ups by day">
+  {% for value, label, count in tabs %}<a href="?tab={{ value }}&amp;whose={{ whose|urlencode }}"{% if value == tab %} class="on" aria-current="page"{% endif %}>{{ label }} <span>{{ count }}</span></a>{% endfor %}
+</nav>
+<section class="card">
+  {% if lines %}
+  <ul class="list follow-ups">
+    {% for item, where, name in lines %}
+    <li>
+      <span class="due{% if not item.done_at and item.due < today %} late{% endif %}">{{ item.due|date:"D j M Y" }}</span>
+      <span class="what"><b>{{ item.what }}</b> <a href="{% url 'lead' item.lead.client_type_id item.lead_id %}?{% if not item.done_at %}fu={{ item.pk }}&amp;{% endif %}back=followups&amp;qs={{ qs|urlencode }}">{{ where }}{% if name %} · {{ name|truncatechars:60 }}{% endif %}</a></span>
+      <small>for {{ item.user.username }} · planned by {{ item.created_by.username|default:"someone" }}{% if item.done_at %} · done {{ item.done_at|date:"j M, H:i" }} by {{ item.done_by.username|default:"someone" }}{% endif %}</small>
+      {% if item.done_at %}{% elif item.lead.client_type.locked_at %}<span class="muted" title="This list is locked: unlock it on its set-up page first">🔒 Locked</span>{% elif item.lead.sheet.locked_at %}<span class="muted" title="{{ item.lead.sheet.region.name }} · {{ item.lead.sheet }} is locked: unlock it under the file's rows first">🔒 Locked</span>{% else %}{% include "leads/_followup_buttons.html" with back="followups" remove=True %}{% endif %}
+    </li>
+    {% endfor %}
+  </ul>
+  {% else %}
+  <p class="muted">{% if tab == "overdue" %}Nothing overdue.{% elif tab == "today" %}Nothing due today.{% elif tab == "upcoming" %}Nothing planned after today.{% else %}Nothing done in the last {{ done_days }} days.{% endif %} Plan a follow-up on a lead's page, in “Log what happened”.</p>
+  {% endif %}
+</section>
+<p class="muted">Days are Nepal time. A follow-up marked Done goes on its lead's timeline; the Done tab shows the last {{ done_days }} days.</p>
+{% if page.paginator.num_pages > 1 %}
+<nav class="pages">
+  {% if page.has_previous %}<a class="button ghost" href="?tab={{ tab }}&amp;whose={{ whose|urlencode }}&amp;page={{ page.previous_page_number }}">← Previous</a>{% endif %}
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }} · {{ page.paginator.count }} follow-ups</span>
+  {% if page.has_next %}<a class="button ghost" href="?tab={{ tab }}&amp;whose={{ whose|urlencode }}&amp;page={{ page.next_page_number }}">Next →</a>{% endif %}
+</nav>
+{% endif %}
+{% endblock %}

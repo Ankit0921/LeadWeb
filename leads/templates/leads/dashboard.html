@@ -1,0 +1,118 @@
+{% extends "leads/base.html" %}
+{# No lead text in the title: page titles end up in the browser's history. #}
+{% block title %}Dashboard · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Dashboard <small>{{ period_name }}{% if one %} · {{ one.name }}{% else %} · every client type{% endif %}</small></h1>
+</div>
+<form method="get" class="bar">
+  <label>Period
+    <select name="period">{% for value, name in periods %}<option value="{{ value }}"{% if value == period %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+  <label>Client type
+    <select name="type">{% for value, name in form.fields.type.choices %}<option value="{{ value }}"{% if value == chosen %} selected{% endif %}>{{ name }}</option>{% endfor %}</select>
+  </label>
+  <button>Show</button>
+  {% if chosen or period != periods.0.0 %}<a class="button ghost" href="{% url 'dashboard' %}">Reset</a>{% endif %}
+</form>
+
+<div class="tiles">
+  <a class="card tile" href="{% if one %}{% url 'leads' one.pk %}?assigned={% else %}{% url 'home' %}{% endif %}"><b>{{ tiles.leads }}</b><span>Leads</span></a>
+  <a class="card tile" href="{% if one %}{% url 'leads' one.pk %}?tab=unlabeled&amp;assigned={% else %}{% url 'home' %}{% endif %}"><b>{{ tiles.unlabeled }}</b><span>Unlabeled</span></a>
+  <div class="card tile"><b>{{ tiles.labeled }}</b><span>Rows labeled in the period</span></div>
+  <a class="card tile" href="#recent"><b>{{ tiles.logged }}</b><span>Activities logged in the period</span></a>
+  {% if one %}{# the follow-ups page has no client-type filter: a link would open every client type's #}
+  <div class="card tile{% if tiles.overdue %} late{% endif %}"><b>{{ tiles.overdue }}</b><span>Follow-ups overdue in {{ one.name }}</span></div>
+  <div class="card tile"><b>{{ tiles.today }}</b><span>Follow-ups due today in {{ one.name }}</span></div>
+  {% else %}
+  <a class="card tile{% if tiles.overdue %} late{% endif %}" href="{% url 'followups' %}?tab=overdue&amp;whose=all"><b>{{ tiles.overdue }}</b><span>Follow-ups overdue, everyone's</span></a>
+  <a class="card tile" href="{% url 'followups' %}?tab=today&amp;whose=all"><b>{{ tiles.today }}</b><span>Follow-ups due today, everyone's</span></a>
+  {% endif %}
+  <a class="card tile" href="#calls"><b>{{ calls_today }}</b><span>Calls today{% if one %} in {{ one.name }}{% else %}, everyone's{% endif %}</span></a>
+</div>
+
+<div class="grid reports">
+  <section class="card stack">
+    <div class="spread"><h2>Pipeline <small>{{ total }} lead{{ total|pluralize }}</small></h2>{% if one %}<a href="{% url 'board' one.pk %}">Open the board</a>{% endif %}</div>
+    <ul class="list stages">
+      {% for stage in pipeline %}
+      <li{% if stage.colour %} class="c-{{ stage.colour }}"{% endif %}>
+        <span class="name">{% if stage.colour %}<i class="dot" aria-hidden="true"></i>{% endif %}{% if stage.url %}<a href="{{ stage.url }}">{{ stage.name }}</a>{% else %}{{ stage.name }}{% endif %}</span>
+        <progress max="{{ total|default:1 }}" value="{{ stage.count }}" aria-label="{{ stage.name }}: share of all leads">{{ stage.share }}%</progress>
+        <span class="num"><b>{{ stage.count }}</b> · {{ stage.share }}%</span>
+      </li>
+      {% endfor %}
+    </ul>
+    <p class="muted">The labels are the stages, in the order of Settings → Labels.{% if not one %} Choose a client type above to open a stage in its list.{% endif %}</p>
+  </section>
+
+  <section class="card stack wide">
+    <h2>Team <small>active accounts</small></h2>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Person</th><th>Rows held</th><th>Unlabeled held</th><th>Labeled in the period</th><th>Activities in the period</th><th>Open follow-ups</th><th>Overdue</th></tr></thead>
+        <tbody>
+          {% for line in team %}
+          <tr><td>{{ line.person.username }}{% if line.person == user %} <small>(you)</small>{% endif %}</td><td class="num">{{ line.rows }}</td><td class="num">{{ line.unlabeled }}</td><td class="num">{{ line.labeled }}</td><td class="num">{{ line.logged }}</td><td class="num">{{ line.open }}</td><td class="num{% if line.overdue %} late{% endif %}">{{ line.overdue }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+
+<section class="card stack reports" id="calls">
+  <h2>Calls <small>active accounts</small></h2>
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Person</th><th>Calls today</th><th>Calls in the period</th>{% for key, name in results %}<th>{{ name }}</th>{% endfor %}<th>No result</th><th>Answered</th></tr></thead>
+      <tbody>
+        {% for line in calls %}
+        <tr><td>{{ line.person.username }}{% if line.person == user %} <small>(you)</small>{% endif %}</td><td class="num">{{ line.today }}</td><td class="num">{{ line.period }}</td>{% for count in line.results %}<td class="num">{{ count }}</td>{% endfor %}<td class="num">{% if line.answered is None %}–{% else %}{{ line.answered }}%{% endif %}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="muted">A call is an entry logged with Call on a lead's page with a note, a call result or a summary. Spoke to No result count the calls in the period. “Answered” is Spoke out of the period's calls that have a result; – when none has one. Today starts at midnight Nepal time.</p>
+</section>
+
+<section class="card stack reports">
+  <h2>By client type</h2>
+  {% if by_type %}
+  <div class="scroll">
+    <table>
+      <thead><tr><th>Client type</th><th>Leads</th><th>Unlabeled</th>{% for label in labels %}<th><i class="dot c-{{ label.colour }}" aria-hidden="true"></i> {{ label.name }}</th>{% endfor %}<th>Share labeled</th></tr></thead>
+      <tbody>
+        {% for line in by_type %}
+        <tr>
+          <td><a href="{% url 'leads' line.type.pk %}?assigned=">{{ line.type.name }}</a></td>
+          <td class="num">{{ line.total }}</td><td class="num">{{ line.unlabeled }}</td>
+          {% for count in line.labels %}<td class="num">{{ count }}</td>{% endfor %}
+          <td class="share"><progress max="100" value="{{ line.share }}" aria-label="Share of {{ line.type.name }} labeled">{{ line.share }}%</progress> {{ line.share }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="muted">No client types yet. Import a file on the <a href="{% url 'home' %}">Client types</a> page.</p>
+  {% endif %}
+</section>
+
+<section class="card stack reports" id="recent">
+  <h2>Recent activity <small>the newest {{ recent|length }}</small></h2>
+  {% if recent %}
+  <ol class="timeline">
+    {% for entry, where, name in recent %}
+    <li>
+      <p class="meta"><b>{{ entry.get_kind_display }}</b> · {{ entry.created_by.username|default:"someone" }} · {{ entry.created_at|date:"j M Y, H:i" }} · <a href="{% url 'lead' entry.lead.client_type_id entry.lead_id %}">{{ where }}{% if name %} · {{ name|truncatechars:40 }}{% endif %}</a>{% if entry.label %} · moved to <b>{{ entry.label }}</b>{% endif %}</p>
+      {% if entry.text %}<p>{{ entry.text|truncatechars:80 }}</p>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+  {% else %}
+  <p class="muted">Nothing logged yet. Open a lead and use “Log what happened”.</p>
+  {% endif %}
+</section>
+<p class="muted">Times are Nepal time. The period started {{ since|date:"j M Y, H:i" }}. A row counts as labeled in the period when its label was set then and it still carries one.</p>
+{% endblock %}

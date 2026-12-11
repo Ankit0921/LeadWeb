@@ -1,0 +1,46 @@
+# Secrets: never commit (rule 5, checks 01-03). Every env file stays on the
+# laptop, the .env.example template too (owner's choice, 2026-12-11).
+.env
+.env*
+*.env
+.envrc
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.csr
+rootCA*
+certs/
+
+# Local data and logs (contain PII)
+*.sqlite3
+*.sqlite3-*
+*.sqlite
+*.db
+*.part
+backups/
+logs/
+*.log
+
+# Lead files dropped into the folder (PII); only the made-up samples are kept
+*.csv
+*.xlsx
+*.xls
+!tests/sample_data/*.xlsx
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+staticfiles/
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Editors and OS files
+.idea/
+.vscode/
+*.swp
+.DS_Store

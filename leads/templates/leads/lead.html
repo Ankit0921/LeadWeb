@@ -1,0 +1,123 @@
+{% extends "leads/base.html" %}
+{# No lead text in the title: page titles end up in the browser's history. #}
+{% block title %}No. {{ lead.number }} · {{ client_type.name }} · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>No. {{ lead.number }}{% if name %} · {{ name|truncatechars:80 }}{% endif %} <small>{{ client_type.name }}</small></h1>
+  <div class="row">
+    {% if back == "home" %}<a class="button ghost" href="{% url 'home' %}">← Your day</a>{% elif back == "followups" %}<a class="button ghost" href="{% url 'followups' %}?{{ back_qs }}">← Follow-ups</a>{% endif %}
+    {% if back == "leads" %}<a class="button ghost" href="{% url 'leads' client_type.pk %}?{{ back_qs }}">← Lead table</a>{% else %}<a class="button ghost" href="{% url 'leads' client_type.pk %}?assigned=">Lead table</a>{% endif %}
+    <a class="button ghost" href="{% url 'board' client_type.pk %}#card-{{ lead.pk }}">Board</a>
+    {% if holder %}<span class="button ghost" aria-disabled="true" title="{{ holder.name }} is working on this lead">Edit details</span>{% elif not locked and not file_locked %}<a class="button ghost" href="{% url 'lead_edit' client_type.pk lead.pk %}{% if came %}?{{ came }}{% endif %}">Edit details</a>{% endif %}
+    {% if back == "leads" %}<a class="button" href="{% url 'lead_next' client_type.pk lead.pk %}?qs={{ back_qs|urlencode }}" title="Skip this one: the next lead of the table's list">Next lead →</a>{% endif %}
+  </div>
+</div>
+{% if locked %}
+<p class="flash locked">🔒 {{ locked }} Nothing in this list can be changed; looking still works. <a href="{% url 'setup' client_type.pk %}#lock"{% if form.is_bound %} target="_blank" rel="noopener"{% endif %}>Unlock it on the set-up page{% if form.is_bound %} (in a new tab: what you typed stays here){% endif %}</a></p>
+{% elif file_locked %}
+<p class="flash locked">🔒 {{ file_locked }} Its rows cannot be changed; looking still works. <a href="{% url 'leads' client_type.pk %}?region={{ lead.sheet.region_id }}&amp;sheet={{ lead.sheet_id }}&amp;assigned="{% if form.is_bound %} target="_blank" rel="noopener"{% endif %}>Unlock it under its file's rows{% if form.is_bound %} (in a new tab: what you typed stays here){% endif %}</a></p>
+{% endif %}
+{% if holder %}
+<p class="flash locked on-it-banner" role="status"><b>{{ holder.name }} is working on this lead since {{ since }} (Nepal time).</b> This page is look only until they move on; then it opens for you by itself (with scripts off: reload it). “Take over” under the form makes it yours now.</p>
+{% endif %}
+{# data-whole: kept or replaced whole by a live refresh; the Log form's "seen" covers the Details beside it. #}
+<div class="record" data-whole>
+  <section class="card stack">
+    <h2>Details</h2>
+    <dl class="cells">
+      {% for title, cell in cells %}<div><dt>{{ title }}</dt><dd>{% if cell %}{{ cell|urlize|linebreaksbr }}{% else %}<span class="muted">–</span>{% endif %}</dd></div>
+      {% endfor %}
+      <div><dt>Label</dt><dd>{% if mark %}<i class="dot c-{{ mark.colour }}" aria-hidden="true"></i> {{ mark.name }}{% else %}No label{% endif %}{% if lead.status_changed_at %} <small>set {{ lead.status_changed_at|date:"j M Y, H:i" }} by {{ lead.status_changed_by.username|default:"someone" }}</small>{% endif %}</dd></div>
+      <div><dt>Region</dt><dd>{{ lead.region.name|default:"–" }}</dd></div>
+      <div><dt>Given to</dt><dd>{{ lead.assigned_to.username|default:"Nobody yet" }}</dd></div>
+      {% if same_phone %}<div><dt>{% if same_phone.number < lead.number %}Repeat{% else %}Same phone{% endif %}</dt><dd>Same phone as <a href="{% url 'lead' client_type.pk same_phone.pk %}">No. {{ same_phone.number }}</a></dd></div>{% endif %}
+      <div><dt>Sheet</dt><dd>{% if lead.sheet %}{{ lead.sheet.region.name }} · {{ lead.sheet }}{% else %}Added by hand{% endif %}</dd></div>
+      <div><dt>Added</dt><dd>{{ lead.created_at|date:"j M Y, H:i" }}</dd></div>
+      <div><dt>Last change</dt><dd>{% if lead.changed_at %}{{ lead.changed_at|date:"j M Y, H:i" }} by {{ lead.changed_by.username|default:"someone" }}{% else %}–{% endif %}</dd></div>
+    </dl>
+    <p class="muted">Times are Nepal time.</p>
+  </section>
+
+  <div class="stack">
+    {% if log %}
+    {# data-here: while this page is open, app.js tells the server every 20 s that this person is working on the lead. #}
+    {# data-look: drawn look only; its beats take the lead once it is free, and the page is then drawn again. #}
+    {# An action of its own: a page drawn by Take over has .../take/ as its address, and Save must not go there. #}
+    {# data-typed: drawn again after a refused press or by Take over, its boxes hold what was typed: nav.js asks before #}
+    {# leaving, and live.js draws nothing over it. #}
+    <form method="post" action="{% url 'lead' client_type.pk lead.pk %}" class="card stack" data-here="{% url 'here' client_type.pk lead.pk %}"{% if look %} data-look{% endif %}{% if locked or file_locked %} data-lost{% endif %}{% if form.is_bound or typed %} data-typed{% endif %}>
+      {% csrf_token %}
+      <input type="hidden" name="seen" value="{{ seen.isoformat }}">
+      <input type="hidden" name="once" value="{{ once }}">
+      {% if back %}<input type="hidden" name="back" value="{{ back }}">{% if back_qs %}<input type="hidden" name="qs" value="{{ back_qs }}">{% endif %}{% endif %}
+      {% if fu %}<input type="hidden" name="fu" value="{{ fu }}">{% endif %}
+      <h2>Log what happened</h2>
+      {{ form.non_field_errors }}
+      <div class="row log-kinds" role="radiogroup" aria-label="What it was">{% for radio in form.kind %}<label class="tick">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+      {{ form.kind.errors }}
+      <fieldset class="next">
+        <legend>{{ form.result.label }} <small>(for a Call)</small></legend>
+        <div class="row log-results">{% for radio in form.result %}<label class="tick">{{ radio.tag }} {{ radio.choice_label }}</label>{% endfor %}</div>
+        {{ form.result.errors }}
+      </fieldset>
+      <label>{{ form.text.label }} {{ form.text }}</label>
+      {{ form.text.errors }}
+      <label>{{ form.summary.label }} {{ form.summary }}</label>
+      {{ form.summary.errors }}
+      <label>{{ form.move.label }} {{ form.move }}</label>
+      {{ form.move.errors }}
+      {% if follow_ups or form.done.errors %}{# also when the last ones were done meanwhile: their reason shows #}
+      <fieldset class="next">
+        <legend>Done with <small>(tick what this was)</small></legend>
+        {% for box in form.done %}<label class="tick">{{ box.tag }} {{ box.choice_label }}</label>{% endfor %}
+        {{ form.done.errors }}
+      </fieldset>
+      {% endif %}
+      <fieldset class="next">
+        <legend>Next follow-up <small>(optional)</small></legend>
+        <div class="row">
+          <label>Day {{ form.due }}</label>
+          <label class="grow">{{ form.what.label }} {{ form.what }}</label>
+          <label>{{ form.person.label }} {{ form.person }}</label>
+        </div>
+        {{ form.due.errors }}{{ form.what.errors }}{{ form.person.errors }}
+      </fieldset>
+      {# Save comes first: Enter in a box presses the first button. The second is the one-press "No answer". #}
+      <div class="row"><button{% if holder %} disabled{% endif %}>Save</button><button class="button ghost" name="no_answer" value="1"{% if holder %} disabled{% endif %}>No answer · call again tomorrow</button><button formaction="{% url 'lead_take' client_type.pk lead.pk %}" data-take{% if not holder %} hidden{% endif %}>Take over</button></div>
+    </form>
+    {% endif %}
+
+    <section class="card stack">
+      <h2>Open follow-ups <small>{{ follow_ups|length }}</small></h2>
+      {% if follow_ups %}
+      <ul class="list">
+        {% for item in follow_ups %}
+        <li><span><b{% if item.due < today %} class="late"{% endif %}>{{ item.due|date:"D j M Y" }}{% if item.due < today %} · overdue{% endif %}</b> {{ item.what }}</span><small>for {{ item.user.username }}</small>
+          {% if not locked and not file_locked and not holder %}{% include "leads/_followup_buttons.html" with back="lead" qs=came remove=True only_remove=True %}{% endif %}</li>
+        {% endfor %}
+      </ul>
+      {% else %}
+      <p class="muted">None.{% if not locked and not file_locked %} Plan the next one in “Log what happened”.{% endif %}</p>
+      {% endif %}
+    </section>
+
+    <section class="card stack">
+      <h2>Timeline</h2>
+      {% if timeline %}
+      <ol class="timeline">
+        {% for entry in timeline %}
+        <li>
+          <p class="meta"><b>{{ entry.kind }}</b>{% if entry.result %} · {{ entry.result }}{% endif %} · {{ entry.who.username|default:"someone" }} · {{ entry.when|date:"j M Y, H:i" }}{% if entry.moved %} · moved to <b>{{ entry.moved }}</b>{% endif %}</p>
+          {% if entry.text %}<p>{{ entry.text|urlize|linebreaksbr }}</p>{% endif %}
+          {% if entry.summary %}<div class="summary"><small>Sonetel summary</small><p>{{ entry.summary|urlize|linebreaksbr }}</p></div>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% if more %}<p class="muted">Showing the newest {{ most }} entries.</p>{% endif %}
+      {% else %}
+      <p class="muted">Nothing yet. What is logged here shows up newest first.</p>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% endblock %}

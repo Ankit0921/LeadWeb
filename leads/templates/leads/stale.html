@@ -1,0 +1,11 @@
+{% extends "leads/base.html" %}
+{% block title %}Not saved · LeadWeb{% endblock %}
+{% block content %}
+<section class="card narrow stack">
+  <h1>That click was not saved</h1>
+  <p>Nothing was changed. This page had been open since before the last login in this browser, so the site
+    could not be sure the click came from it.</p>
+  <p>Open the page again and repeat the click.</p>
+  <a class="button" href="{{ back }}">Open the page again</a>
+</section>
+{% endblock %}

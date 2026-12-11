@@ -1,0 +1,17 @@
+{% extends "leads/base.html" %}
+{% block title %}Copy · {{ client_type.name }} · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>Copy <small>{{ count }} rows × {{ width }} columns from {{ client_type.name }}</small></h1>
+  <a class="button ghost" href="{{ back }}">← Back to the leads</a>
+</div>
+<section class="card stack">
+  <div class="row">
+    <button type="button" data-copy="copy-box">Copy to clipboard</button>
+    <span class="muted">Or click in the box, press ⌘A (Ctrl+A), then ⌘C (Ctrl+C). Paste into Excel, Google Sheets or a message; each column lands in its own cell.</span>
+  </div>
+  <textarea id="copy-box" class="copy" rows="20" wrap="off" readonly aria-label="Rows to copy">
+{{ text }}</textarea>
+  <p class="muted">Copied rows are personal data. Paste them only where they belong.</p>
+</section>
+{% endblock %}

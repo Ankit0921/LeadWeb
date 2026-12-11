@@ -1,0 +1,42 @@
+{% extends "leads/base.html" %}
+{% block title %}Users · LeadWeb{% endblock %}
+{% block content %}
+<div class="head"><h1>Users</h1></div>
+<div class="grid">
+  <section class="card wide">
+    <table>
+      <thead><tr><th>Username</th><th>Status</th><th>Last login (Nepal time)</th><th></th></tr></thead>
+      <tbody>
+        {% for person in people %}
+        <tr>
+          <td>{{ person.username }}{% if person == user %} <small>(you)</small>{% endif %}</td>
+          <td>{% if person.is_active %}Active{% else %}<span class="muted">Switched off</span>{% endif %}</td>
+          <td class="when">{{ person.last_login|date:"j M Y, H:i"|default:"Never" }}</td>
+          <td class="row">
+            <a href="{% url 'user_password' person.pk %}">New password</a>
+            {% if person != user %}
+            <form method="post" action="{% url 'user_active' person.pk %}">
+              {% csrf_token %}
+              <input type="hidden" name="active" value="{% if person.is_active %}0{% else %}1{% endif %}">
+              <button class="link">{% if person.is_active %}Switch off{% else %}Switch on{% endif %}</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </section>
+  <form method="post" class="card stack">
+    {% csrf_token %}
+    <h2>Add a user</h2>
+    {{ form.non_field_errors }}
+    {% for field in form %}
+    {{ field.errors }}
+    <label>{{ field.label }} {{ field }}</label>
+    {% endfor %}
+    <p class="muted">Any password is accepted. Do not use the username itself: that is the first thing a stranger tries. Tell the person face to face.</p>
+    <button>Add user</button>
+  </form>
+</div>
+{% endblock %}

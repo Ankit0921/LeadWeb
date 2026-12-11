@@ -1,0 +1,43 @@
+{% extends "leads/base.html" %}
+{# Shared by "Add lead" (no lead) and "Edit details" (a lead). #}
+{% block title %}{% if lead %}Edit No. {{ lead.number }}{% else %}Add a lead{% endif %} · {{ client_type.name }} · LeadWeb{% endblock %}
+{% block content %}
+<div class="head">
+  <h1>{% if lead %}Edit No. {{ lead.number }}{% if name %} · {{ name|truncatechars:80 }}{% endif %}{% else %}Add a lead{% endif %} <small>{{ client_type.name }}</small></h1>
+  <div class="row">
+    <a class="button ghost" href="{% if lead %}{% url 'lead' client_type.pk lead.pk %}{% if came %}?{{ came }}{% endif %}{% else %}{% url 'leads' client_type.pk %}{% endif %}">← Back</a>
+  </div>
+</div>
+{# A Save refused by a lock draws the form again, with the refusal and what was typed; its unlock opens in a new tab. #}
+{% if locked and not form.is_bound %}
+<p class="flash locked">🔒 {{ locked }} Nothing in this list can be changed. <a href="{% url 'setup' client_type.pk %}#lock">Unlock it on the set-up page</a></p>
+{% elif file_locked and not form.is_bound %}
+<p class="flash locked">🔒 {{ file_locked }} Its rows cannot be changed. <a href="{% url 'leads' client_type.pk %}?region={{ lead.sheet.region_id }}&amp;sheet={{ lead.sheet_id }}&amp;assigned=">Unlock it under its file's rows</a></p>
+{% elif not client_type.columns %}
+<p class="card">{{ client_type.name }} has no columns yet. Import a file on <a href="{% url 'setup' client_type.pk %}">its set-up page</a> first; then leads can be added here by hand with the same columns.</p>
+{% elif not has_regions %}
+<p class="card">{{ client_type.name }} has no region yet, and every lead needs one. <a href="{% url 'setup' client_type.pk %}#regions">Add a region on its set-up page</a>, then come back.</p>
+{% else %}
+{% if locked %}<p class="flash locked">🔒 {{ locked }} <a href="{% url 'setup' client_type.pk %}#lock" target="_blank" rel="noopener">Unlock it on the set-up page (in a new tab: what you typed stays here)</a></p>
+{% elif file_locked %}<p class="flash locked">🔒 {{ file_locked }} <a href="{% url 'leads' client_type.pk %}?region={{ lead.sheet.region_id }}&amp;sheet={{ lead.sheet_id }}&amp;assigned=" target="_blank" rel="noopener">Unlock it under its file's rows (in a new tab: what you typed stays here)</a></p>{% endif %}
+{% if holder %}<p class="flash locked" role="status"><b>{{ holder.name }} is working on this lead since {{ since }} (Nepal time).</b> Saving here is refused until their page closes, or until you take it over on the lead's page.</p>{% endif %}
+<form method="post" class="card stack"{% if lead and not holder and not locked and not file_locked %} data-here="{% url 'here' client_type.pk lead.pk %}"{% endif %}{% if form.is_bound %} data-typed{% endif %}>
+  {% csrf_token %}
+  {% if lead %}<input type="hidden" name="seen" value="{{ seen.isoformat }}">{% endif %}
+  {% if back %}<input type="hidden" name="back" value="{{ back }}">{% if back_qs %}<input type="hidden" name="qs" value="{{ back_qs }}">{% endif %}{% endif %}
+  {{ form.non_field_errors }}
+  <div class="cells-form">
+    {% for title, box in form.cells %}<div><label>{{ title }} {{ box }}</label>{{ box.errors }}</div>
+    {% endfor %}
+  </div>
+  <div class="row">
+    <label>Region {{ form.region }}</label>
+    <label>{{ form.assigned.label }} {{ form.assigned }}</label>
+    <label>{{ form.status.label }} {{ form.status }}</label>
+  </div>
+  {{ form.region.errors }}{{ form.assigned.errors }}{{ form.status.errors }}
+  <div class="row"><button>{% if lead %}Save changes{% else %}Add lead{% endif %}</button></div>
+  <p class="muted">Only the columns this list already has. New columns come in with an imported file.</p>
+</form>
+{% endif %}
+{% endblock %}

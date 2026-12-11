@@ -1,0 +1,448 @@
+// Build 11: the pure and timing parts of app.js, nav.js and live.js, on the stand-in page of stage.mjs.
+// Run: node leads/jstests/engine.test.mjs (leads.tests_scripts runs it with the other tests when node is installed)
+import assert from "node:assert/strict";
+import { SITE, flush, same, el, boot, event, json, bodyOf } from "./stage.mjs";
+
+let passed = 0;
+async function check(name, body) { await body(); passed += 1; console.log("ok", name); }
+
+const { context: c } = boot();
+assert.equal(c.navOn, true);
+
+await check("1 navSameOrigin", () => {
+  const here = { href: SITE + "/types/1/", origin: SITE };
+  assert.equal(c.navSameOrigin("/dashboard/", here), true);
+  assert.equal(c.navSameOrigin(SITE + "/x/", here), true);
+  for (const bad of ["//evil.example/", "https://evil.example/", "javascript:alert(1)"]) assert.equal(c.navSameOrigin(bad, here), false, bad);
+});
+
+await check("2 navTakesLink", () => {
+  const here = { href: SITE + "/types/1/?tab=all", origin: SITE };
+  const link = (more) => ({ href: SITE + "/dashboard/", target: "", download: false, reload: false, button: 0, mods: false, ...more });
+  assert.equal(c.navTakesLink(link(), here), true);
+  assert.equal(c.navTakesLink(link({ href: SITE + "/types/1/?tab=all" }), here), true);  // Sync: the same page again
+  for (const [name, more] of Object.entries({
+    mods: { mods: true }, middle: { button: 1 }, blank: { target: "_blank" }, download: { download: true }, reload: { reload: true },
+    static: { href: SITE + "/static/leads/app.css" }, other: { href: "https://evil.example/" }, hash: { href: SITE + "/types/1/?tab=all#lead-3" },
+  })) assert.equal(c.navTakesLink(link(more), here), false, name);
+});
+
+await check("3 navGetUrl and navSameAddress", () => {
+  const here = { href: SITE + "/types/1/?old=1" };
+  assert.equal(c.navGetUrl("/types/1/?old=1", [["tab", "all"], ["assigned", ""], ["q", "kent"]], here), "/types/1/?tab=all&assigned=&q=kent");
+  assert.equal(c.navSameAddress("/b/?a=1&b=2", "/b/?b=2&a=1", here), true);
+  assert.equal(c.navSameAddress("/b/?a=1&b=2", "/b/?a=1&b=3", here), false);
+  assert.equal(c.navSameAddress("/b/?a=1", "/c/?a=1", here), false);
+});
+
+await check("4 navSort", () => {
+  const html = "text/html; charset=utf-8", plain = "text/plain";
+  const sort = (answer, post) => c.navSort(answer, post);
+  same(sort({ failed: true }, false), { act: "assign" });
+  assert.equal(sort({ failed: true }, true).text, c.NAV_LINES.net);
+  assert.equal(sort({ status: 401, type: "" }, false).act, "assign");
+  assert.equal(sort({ status: 401, type: "" }, true).act, "recover");
+  assert.equal(sort({ status: 403, type: html, framed: true }, true).act, "recover");  // what was typed stays
+  assert.equal(sort({ status: 403, type: html, framed: true }, false).act, "show");
+  assert.equal(sort({ status: 200, type: html, framed: true }, true).act, "show");
+  assert.equal(sort({ status: 200, type: html, framed: true }, false).act, "show");
+  assert.equal(sort({ status: 404, type: html, framed: false }, false).act, "assign");
+  assert.equal(sort({ status: 404, type: html, framed: false }, true).text, c.NAV_LINES.gone);
+  assert.equal(sort({ status: 500, type: html, framed: false }, true).text, c.NAV_LINES.server);
+  assert.equal(sort({ status: 429, type: plain, body: "Too many requests. Try again later." }, true).text, "Too many requests. Try again later.");
+  assert.equal(sort({ status: 413, type: plain, body: "x".repeat(400) }, true).text.length, 300);
+  assert.equal(sort({ status: 429, type: plain, body: "x" }, false).act, "assign");
+  assert.equal(sort({ status: 400, type: "" }, true).text, c.NAV_LINES.refused);
+  assert.equal(sort({ status: 200, type: "application/octet-stream" }, false).act, "assign");
+});
+
+await check("5 submitter rule", () => {
+  const env = boot();
+  const main = env.main;
+  const form = (more = {}) => el({ tag: "FORM", closest: { main }, controls: [{ name: "csrfmiddlewaretoken", value: "t" }, { name: "qs", value: "tab=all" }],
+    method: "post", action: SITE + "/types/1/", target: "", ...more });
+  const button = (attrs = {}, more = {}) => el({ tag: "BUTTON", attrs, name: "", value: "", formTarget: "", ...more });
+  let sent = event({ target: form(), submitter: null });
+  env.fire("submit", sent);
+  assert.equal(sent.defaultPrevented, true);
+  assert.equal(env.fetched.length, 0);  // Enter with no button: nothing is sent, so it can never change many rows
+  const old = event({ target: form() });
+  delete old.submitter;
+  env.fire("submit", old);
+  assert.equal(old.defaultPrevented, false);  // an older browser: the form goes as before
+  env.fire("submit", event({ target: form(), submitter: button({}, { name: "bulk", value: "1" }) }));
+  assert.equal(env.fetched.length, 1);
+  assert.equal(env.fetched[0].url, SITE + "/types/1/");
+  assert.equal(bodyOf(env.fetched[0]), "csrfmiddlewaretoken=t&qs=tab%3Dall&bulk=1");
+  same(env.fetched[0].options.headers, { "X-LeadWeb": "nav" });
+  env.context.navPost = null;
+  env.fire("submit", event({ target: form(), submitter: button({ formaction: "" }, { formAction: SITE + "/types/1/copy/" }) }));
+  assert.equal(env.fetched[1].url, SITE + "/types/1/copy/");
+  env.context.navPost = null;
+  const download = event({ target: form(), submitter: button({ "data-reload": "" }) });
+  env.fire("submit", download);
+  assert.equal(download.defaultPrevented, false);
+  assert.equal(env.context.navHold, false);  // a download sets no hold: its answer is a file
+  const upload = event({ target: form({ attrs: { "data-reload": "" } }), submitter: button() });
+  env.fire("submit", upload);
+  assert.equal(upload.defaultPrevented, false);
+  assert.equal(env.context.navHold, true);  // an import: the page holds still while the browser sends it
+  assert.equal(env.fetched.length, 2);
+});
+
+await check("6 livePlan", () => {
+  const o = (key, more = {}) => ({ key, busy: false, same: true, deep: false, ...more });
+  let plan = c.livePlan([o("A"), o("B")], ["A", "B"]);
+  same([plan.mode, [...plan.ops], plan.complete], ["each", ["keep", "keep"], true]);
+  plan = c.livePlan([o("A"), o("B", { same: false })], ["A", "B"]);
+  same([[...plan.ops], plan.complete], [["keep", "swap"], true]);
+  plan = c.livePlan([o("A", { same: false, busy: true, deep: true })], ["A"]);
+  same([...plan.ops], ["down"]);
+  plan = c.livePlan([o("FORM", { same: false, busy: true })], ["FORM"]);
+  same([[...plan.ops], plan.complete], [["keep"], false]);
+  plan = c.livePlan([o("A"), o("B")], ["A", "C", "B"]);
+  same([plan.mode, plan.complete], ["all", true]);
+  plan = c.livePlan([o("A", { busy: true }), o("B")], ["A"]);
+  same([plan.mode, plan.complete], ["skip", false]);
+  // A press answered on the same page: the part holding the sent form is not busy (liveBusy with force), so swap.
+  const form = el({ tag: "FORM" }), part = el({ qa: { "input, select, textarea": [] } });
+  part.contains = (node) => node === form || node === part;
+  const focusedEnv = boot();
+  focusedEnv.document.activeElement = form;
+  assert.equal(focusedEnv.context.liveBusy(part, {}), true);
+  assert.equal(focusedEnv.context.liveBusy(part, { force: { contains: (node) => node === form } }), false);
+});
+
+await check("7 dirty controls", () => {
+  const dirty = (box) => c.liveDirty(box);
+  assert.equal(dirty({ type: "checkbox", checked: true, defaultChecked: false }), true);
+  assert.equal(dirty({ type: "radio", checked: true, defaultChecked: true }), false);
+  assert.equal(dirty({ type: "text", value: "a", defaultValue: "" }), true);
+  assert.equal(dirty({ type: "file", files: [{}] }), true);
+  assert.equal(dirty({ type: "hidden", value: "a", defaultValue: "" }), false);
+  assert.equal(dirty({ type: "text", disabled: true, value: "a", defaultValue: "" }), false);
+  const opt = (selected = false, disabled = false) => ({ defaultSelected: selected, disabled, selected: false });
+  const select = (options, selectedIndex) => ({ tagName: "SELECT", type: "select-one", size: 0, options, selectedIndex });
+  assert.equal(dirty(select([opt(), opt(), opt()], 0)), false);  // none marked selected, the first showing
+  assert.equal(dirty(select([opt(), opt(), opt()], 1)), true);
+  assert.equal(dirty(select([opt(), opt(), opt(true)], 2)), false);
+  assert.equal(dirty(select([opt(false, true), opt(), opt()], 1)), false);  // the first can't be chosen
+  const many = [opt(), { defaultSelected: false, selected: true }];
+  assert.equal(dirty({ tagName: "SELECT", type: "select-multiple", multiple: true, options: many }), true);
+});
+
+await check("8 liveWantsSearch", () => {
+  same(["", "a", "ab", "x".repeat(80), "x".repeat(81), "  a  ", " ab "].map((t) => c.liveWantsSearch(t)),
+    [false, false, true, true, false, false, true]);
+});
+
+await check("9 filter debounce", async () => {
+  const env = boot();
+  const form = el({ tag: "FORM", attrs: { method: "get" }, closest: { main: env.main }, action: SITE + "/types/1/?tab=all",
+    isConnected: true, controls: [{ name: "tab", value: "all" }, { name: "q", value: "ke" }] });
+  const box = el({ tag: "INPUT", matches: ["input"], type: "text", form });
+  for (let i = 0; i < 3; i += 1) { env.fire("input", event({ target: box, isComposing: false })); env.advance(100); }
+  assert.equal(env.fetched.length, 0);
+  env.advance(200);
+  same(env.fetched.map((f) => f.url), ["/types/1/?tab=all&q=ke"]);  // one apply, 300 ms after the last key
+  form.controls[1].value = "ken";
+  env.fire("input", event({ target: box, isComposing: false }));
+  const enter = event({ target: box, key: "Enter", isComposing: false });
+  env.fire("keydown", enter);
+  assert.equal(enter.defaultPrevented, true);
+  assert.equal(env.fetched[1].url, "/types/1/?tab=all&q=ken");
+  env.advance(1000);
+  assert.equal(env.fetched.length, 2);  // the wait was cancelled by Enter
+  form.controls[1].value = "kent";
+  env.fire("input", event({ target: box, isComposing: false }));
+  env.advance(100);
+  const link = el({ tag: "A", href: SITE + "/dashboard/", target: "" });
+  env.fire("click", event({ target: { closest: (sel) => (sel === "a[href]" ? link : null) }, button: 0 }));
+  env.advance(1000);
+  same(env.fetched.slice(2).map((f) => f.url), [SITE + "/dashboard/"]);  // only the link's page
+});
+
+await check("10 a refresh started before a person's request is dropped", async () => {
+  const env = boot({ mainProps: { attrs: { "data-refresh": "" } } });
+  env.context.liveRun();
+  assert.equal(env.fetched[0].options.headers["X-LeadWeb"], "live");
+  assert.equal(env.fetched[0].options.redirect, "manual");
+  env.context.navSeq += 1;  // the person clicked meanwhile
+  env.fetched[0].answer(new Response(null, { status: 400 }));
+  await flush(); await flush();
+  assert.equal(env.context.liveStopped, false);
+  env.context.liveRun();
+  env.fetched[1].answer(new Response(null, { status: 400 }));
+  await flush(); await flush();
+  assert.equal(env.context.liveStopped, true);  // started after: applied (400 stops the refresh)
+});
+
+await check("11 the beat part", async () => {
+  const take = el({ tag: "BUTTON", hidden: true }), save = el({ tag: "BUTTON" });
+  const here = "/types/1/leads/5/here/", key = `main form[data-here="${here}"]`;
+  const form = (token, more = {}) => Object.assign(el({ tag: "FORM", attrs: { "data-here": here, ...more }, q: { 'input[name="csrfmiddlewaretoken"]': { value: token }, "[data-take]": take, ".here-line": null }, qa: { button: [save, take] } }), { dataset: { here } });
+  let current = form("t1");
+  const env = boot({ select: { "main form[data-here]": () => current, [key]: () => current } });
+  const sent = () => env.fetched.filter((f) => f.url === here);
+  assert.equal(new URLSearchParams([...sent()[0].options.body]).get("first"), "1");  // drawn for the person
+  current = form("t2");  // a refresh redrew the form
+  env.context.pageCheck();
+  env.advance(20000);
+  const second = new URLSearchParams([...sent()[1].options.body]);
+  same([second.get("csrfmiddlewaretoken"), second.get("first")], ["t2", null]);
+  sent()[1].answer(json({ mine: false, name: "ben", since: "11:40", taken: true }));
+  await flush(); await flush();
+  assert.equal(current.hasAttribute("data-lost"), true);
+  same([save.disabled, take.disabled, take.hidden], [true, false, false]);
+  env.advance(60000);
+  assert.equal(sent().length, 2);  // no more beats: the lead is someone else's
+
+  let look = form("t3", { "data-look": "" });
+  const quiet = boot({ select: { "main form[data-here]": () => look, [key]: () => look } });
+  quiet.context.pageStop();
+  quiet.fetched[0].answer(json({ mine: true, name: "asha", since: "11:41", taken: false }));
+  await flush(); await flush();
+  assert.equal(quiet.fetched.length, 1);  // a late answer after stop: no redraw asked for
+  assert.equal(look.hasAttribute("data-lost"), false);
+
+  let shown = null;
+  const later = boot({ select: { "main form[data-here]": () => shown, [key]: () => shown } });
+  assert.equal(later.fetched.length, 0);
+  shown = form("t4");  // a lock lifted: the form appears through a refresh
+  later.context.pageCheck();
+  later.advance(30000);
+  assert.equal(later.fetched.length, 0);  // waits for the person
+  later.main.listeners.pointerdown[0]();
+  assert.equal(later.fetched.length, 1);
+  assert.equal(new URLSearchParams([...later.fetched[0].options.body]).get("first"), null);
+});
+
+await check("12 label boxes during a press", async () => {
+  const one = el({ tag: "SELECT", name: "label_7", value: "demo", disabled: false });
+  const off = el({ tag: "SELECT", name: "label_8", value: "", disabled: true });  // a locked list's box stays off
+  const env = boot({ selectAll: { "main select[data-label]": [one, off] } });
+  const form = { action: SITE + "/types/1/", controls: [{ name: "csrfmiddlewaretoken", value: "t" }, one] };
+  env.context.navSend(form, [["quick", "7:demo"]], null);
+  assert.equal(bodyOf(env.fetched[0]), "csrfmiddlewaretoken=t&label_7=demo&quick=7%3Ademo");  // built before switching off
+  same([one.disabled, one.getAttribute("aria-busy")], [true, "true"]);
+  env.context.navSend(form, [["quick", "7:clear"]], null);
+  assert.equal(env.fetched.length, 1);  // a second change while the first is saved: nothing sent
+  env.fetched[0].answer(new Response("Too many requests. Try again later.", { status: 429, headers: { "Content-Type": "text/plain" } }));
+  await flush(); await flush();
+  same([one.disabled, one.getAttribute("aria-busy"), off.disabled], [false, null, true]);
+  assert.equal(env.msgs.children.at(-1).textContent, "Too many requests. Try again later.");
+});
+
+await check("13 pointer rule and settle guard", () => {
+  const env = boot(), x = env.context, start = env.clock.now, inMain = { closest: (sel) => (sel === "main" ? env.main : null) };
+  env.fire("pointermove", event({ target: inMain }));
+  assert.equal(x.liveHeld("main", start + 1000), true);
+  assert.equal(x.liveHeld("main", start + 3000), false);
+  assert.equal(x.liveHeld("menu", start + 1000), false);
+  x.liveSettled.main = env.clock.now;
+  env.advance(500);
+  const early = event({ target: inMain });
+  env.fire("mousedown", early);
+  assert.equal(early.defaultPrevented, true);
+  env.advance(1000);
+  const late = event({ target: inMain });
+  env.fire("mousedown", late);
+  assert.equal(late.defaultPrevented, false);
+});
+
+await check("14 navTyped", () => {
+  const main = (boxes) => ({ querySelectorAll: () => boxes });
+  const get = { method: "get" }, post = { method: "post" };
+  assert.equal(c.navTyped(main([{ type: "textarea", value: "rang", defaultValue: "", form: post }])), true);
+  assert.equal(c.navTyped(main([{ type: "text", value: "kent", defaultValue: "", form: get }])), false);
+  assert.equal(c.navTyped(main([{ type: "checkbox", checked: true, value: "on", defaultValue: "on", form: post }])), false);
+  assert.equal(c.navTyped(main([{ type: "file", files: [{}], value: "C:\\a.csv", defaultValue: "", form: post }])), true);
+  // A form the server drew again after refusing it (data-typed) holds what was typed as its first values.
+  const typed = { method: "post", hasAttribute: (name) => name === "data-typed" }, plain = { ...post, hasAttribute: () => false };
+  assert.equal(c.navTyped(main([{ type: "textarea", value: "rang", defaultValue: "rang", form: typed }])), true);
+  assert.equal(c.navTyped(main([{ type: "textarea", value: "", defaultValue: "", form: typed }])), false);
+  assert.equal(c.navTyped(main([{ type: "textarea", value: "rang", defaultValue: "rang", form: plain }])), false);
+});
+
+await check("15 popstate", () => {
+  const env = boot();
+  const pop = (state) => env.fire("popstate", { state }, "window");
+  env.context.navDrawn = "/types/1/";
+  env.loc.set("/types/1/#x");
+  pop(null);
+  assert.equal(env.fetched.length, 0);  // a jump within the page
+  env.loc.set("/dashboard/");
+  pop(null);
+  same(env.fetched.map((f) => f.url), [SITE + "/dashboard/"]);
+});
+
+await check("16 live answers", async () => {
+  const state = { fails: 0, retried: false };
+  same([401, 200].map((s) => c.liveNext(s, true, state)), ["retry", "apply"]);
+  same([401, 401].map((s) => c.liveNext(s, true, state)), ["retry", "out"]);
+  const fresh = () => ({ fails: 0, retried: false }), run = (list) => { const one = fresh(); return list.map((s) => c.liveNext(s, true, one)); };
+  same(run([500, 500, 500]), ["skip", "skip", "stop"]);
+  same(run([500, 204, 500, 500]), ["skip", "same", "skip", "skip"]);  // a good answer starts the count again
+  same([404, 400, 0].map((s) => c.liveNext(s, true, { fails: 0, retried: false })), ["gone", "stop", "skip"]);
+  const env = boot({ mainProps: { attrs: { "data-refresh": "" } } });
+  env.context.liveMark = "m1";
+  env.context.liveRun();
+  assert.equal(env.fetched[0].options.headers["X-LeadWeb-Mark"], "m1");
+  env.fetched[0].answer(new Response(null, { status: 204 }));
+  await flush(); await flush();
+  same([env.context.liveMark, env.context.liveStopped], ["m1", false]);
+});
+
+await check("17 live labels of the lead table (build 10's case, on the new part)", async () => {
+  const row = el(), demo = { value: "demo", defaultSelected: false }, clear = { value: "clear", defaultSelected: true };
+  const box = el({ tag: "SELECT", classes: ["pill"], options: [clear, demo], value: "clear", q: { 'option[value="demo"]': demo }, closest: { tr: row } });
+  box.dataset.label = "7";
+  const tag = el(), table = el({ tag: "TABLE" });
+  table.dataset.live = "/types/1/live/";
+  const env = boot({ select: { "main table[data-live]": table, 'select[data-label="7"]': box, '[data-on="7"]': tag }, selectAll: { "select[data-label]": [box] } });
+  env.advance(5000);
+  same(env.fetched.map((f) => f.url), ["/types/1/live/?ids=7"]);
+  env.fetched[0].answer(json({ me: 1, leads: { 7: { label: "demo", colour: "blue", on: "ben", by: 2 } } }));
+  await flush(); await flush();
+  assert.equal(box.value, "demo");
+  assert.ok(demo.defaultSelected && !clear.defaultSelected);  // a refresh then counts it as unchanged
+  same([[...box.classList].sort(), [...row.classList].sort(), tag.textContent], [["c-blue", "lab", "pill"], ["c-blue", "lab"], "ben on it"]);
+});
+
+
+await check("18 the newest click wins; another site is never fetched nor put in the address bar", async () => {
+  const env = boot(), x = env.context, drawn = [];
+  x.navAnswer = (response, text, ctx) => drawn.push(ctx.url);  // stands in for drawing the answer
+  x.navGo("/types/1/?tab=labeled", "push");
+  x.navGo("/dashboard/", "push");
+  env.fetched[1].answer(new Response("second"));
+  env.fetched[0].answer(new Response("first, late"));
+  await flush(); await flush(); await flush();
+  same(drawn, ["/dashboard/"]);
+  same(env.fetched.map((f) => f.options.headers["X-LeadWeb"]), ["nav", "nav"]);
+  x.navGetCtl = null;
+  for (const bad of ["https://evil.example/", "//evil.example/x", "javascript:alert(1)"]) x.navGo(bad, "push");
+  x.navSend({ action: "https://evil.example/", controls: [] }, [], null);
+  x.navSend({ action: SITE + "/x/", controls: [] }, [], { hasAttribute: (n) => n === "formaction", formAction: "//evil.example/" });
+  assert.equal(env.fetched.length, 2);
+  assert.equal(x.navPost, null);  // nothing was switched off for a press that was not sent
+  x.navWrite(true, "https://evil.example/", 0);
+  x.navWrite(false, "//evil.example/", 0);
+  same([env.pushed, env.loc.origin], [[], SITE]);
+});
+
+await check("19 search while typing: a pause, 2 letters at least, and an older answer never shows", async () => {
+  const box = el({ tag: "INPUT", value: "" });
+  const form = el({ tag: "FORM", attrs: { action: "/search/" }, q: { 'input[name="q"]': box } });
+  const env = boot({ select: { "form.find": form } }), x = env.context;
+  const list = form.children[0];
+  env.document.activeElement = box;
+  const type = (text) => { box.value = text; box.listeners.input[0]({ isComposing: false }); };
+  type("a"); env.advance(1000);
+  assert.equal(env.fetched.length, 0);  // one letter: nothing asked
+  type("ab"); env.advance(299);
+  assert.equal(env.fetched.length, 0);
+  env.advance(1);
+  type("abc"); env.advance(300);
+  same(env.fetched.map((f) => [f.url, f.options.headers["X-LeadWeb"]]), [["/search/?q=ab", "live"], ["/search/?q=abc", "live"]]);
+  const row = (n) => ({ querySelector: (sel) => ({ "td:nth-child(2) a": { textContent: `No. ${n}`, getAttribute: () => `/types/1/leads/${n}/` },
+    "td:nth-child(3)": { textContent: "<b>Asha</b>" }, "td:first-child": { textContent: "Solar" } })[sel] });
+  x.navParse = (text) => ({ querySelectorAll: () => (text === "new" ? [row(3)] : [row(1), row(2)]) });
+  const page = (body) => new Response(body, { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  env.fetched[1].answer(page("new"));
+  await flush(); await flush(); await flush();
+  env.fetched[0].answer(page("old"));
+  await flush(); await flush(); await flush();
+  same(list.children.map((item) => item.textContent), ["No. 3 · <b>Asha</b> — Solar", "See every result (Enter)"]);  // as text
+  assert.equal(list.hidden, false);
+});
+
+await check("20 a press cancels a filter still waiting for the typing to stop", () => {
+  const env = boot();
+  const form = el({ tag: "FORM", attrs: { method: "get" }, closest: { main: env.main }, action: SITE + "/types/1/?tab=all",
+    isConnected: true, controls: [{ name: "q", value: "ke" }] });
+  env.fire("input", event({ target: el({ tag: "INPUT", matches: ["input"], type: "text", form }), isComposing: false }));
+  env.advance(100);
+  env.context.navSend({ action: SITE + "/types/1/", controls: [{ name: "csrfmiddlewaretoken", value: "t" }] }, [["quick", "7:demo"]], null);
+  env.advance(1000);
+  same(env.fetched.map((f) => [f.url, f.options.method || "GET"]), [[SITE + "/types/1/", "POST"]]);
+});
+
+await check("21 an answer the pointer held back is kept: the next tick sends its mark, and it is merged once the pointer rests", async () => {
+  const env = boot({ select: { "aside.menu nav": el({ tag: "NAV" }) }, mainProps: { attrs: { "data-refresh": "" } } }), x = env.context;
+  const parts = { main: el({ tag: "MAIN", attrs: { "data-refresh": "" } }), "aside.menu nav": el({ tag: "NAV" }) };
+  parts[".foot [data-who]"] = el({ attrs: { "data-who": "1" } });
+  x.navParse = () => ({ title: "", querySelector: (sel) => parts[sel] ?? null });
+  const merged = [];
+  x.liveMerge = (old) => { merged.push(old === env.main ? "main" : "menu"); return { complete: true, changed: false, skip: false }; };
+  const drawn = (mark) => new Response("<html>", { headers: { "Content-Type": "text/html", "X-LeadWeb-Mark": mark } });
+  const inMain = { closest: (sel) => (sel === "main" ? env.main : null) };
+  x.liveMark = "boot.5";
+  x.liveRun();
+  env.fire("pointermove", event({ target: inMain }));  // the person moves the mouse over the board meanwhile
+  env.fetched[0].answer(drawn("boot.6"));
+  await flush(); await flush(); await flush();
+  same([env.fetched[0].options.headers["X-LeadWeb-Mark"], x.liveMark, merged], ["boot.5", "boot.6", ["menu"]]);  // main waits
+  env.advance(1000);
+  x.liveRun();
+  assert.equal(env.fetched.length, 1);  // the pointer is still in use: no tick, so the server draws nothing for nothing
+  env.advance(1500);
+  x.liveRun();
+  assert.equal(env.fetched[1].options.headers["X-LeadWeb-Mark"], "boot.6");  // so the server answers 204, not a drawing
+  env.fetched[1].answer(new Response(null, { status: 204 }));
+  await flush(); await flush(); await flush();
+  same(merged, ["menu", "main", "menu"]);  // what was held back is merged now
+  env.advance(2500);  // the next 5-s tick
+  env.fetched[2].answer(new Response(null, { status: 204 }));
+  await flush(); await flush(); await flush();
+  same([env.fetched.length, env.fetched[2].options.headers["X-LeadWeb-Mark"], merged.length], [3, "boot.6", 3]);  // once
+});
+
+await check("22 a page drawn for another account (a login in another tab) is never merged in, nor are its tokens taken", async () => {
+  const token = { value: "old" };
+  const env = boot({ select: { "aside.menu nav": el({ tag: "NAV" }) }, selectAll: { 'input[name="csrfmiddlewaretoken"]': [token] },
+    mainProps: { attrs: { "data-refresh": "" } } }), x = env.context;
+  let drawnFor = "2";
+  x.navParse = () => {
+    const parts = { main: el({ tag: "MAIN", attrs: { "data-refresh": "" } }), "aside.menu nav": el({ tag: "NAV" }),
+      'input[name="csrfmiddlewaretoken"]': { value: "new" }, ".foot [data-who]": el({ attrs: { "data-who": drawnFor } }) };
+    return { title: "", querySelector: (sel) => parts[sel] ?? null };
+  };
+  const merged = [];
+  x.liveMerge = (old) => { merged.push(old); return { complete: true, changed: true, skip: false }; };
+  const drawn = () => new Response("<html>", { headers: { "Content-Type": "text/html", "X-LeadWeb-Mark": "boot.6" } });
+  const line = () => env.msgs.children.at(-1)?.textContent;
+  x.navRecover();  // a press refused with 403: the quiet read comes back drawn for the other account
+  env.advance(2000);
+  assert.equal(env.fetched[0].url, "/search/");
+  env.fetched[0].answer(drawn());
+  await flush(); await flush(); await flush();
+  same([token.value, line()], ["old", x.NAV_LINES.who]);
+  assert.match(x.NAV_LINES.who, /reload the page/);
+  x.liveMark = "boot.5";
+  x.liveRun();
+  env.fetched[1].answer(drawn());
+  await flush(); await flush(); await flush();
+  same([merged.length, x.liveMark, x.liveStopped, line()], [0, "boot.5", true, x.NAV_LINES.who]);
+  drawnFor = "1";  // the same account logged in again: its token is taken, as before
+  x.navRecover();
+  env.advance(2000);
+  env.fetched[2].answer(drawn());
+  await flush(); await flush(); await flush();
+  same([token.value, line()], ["new", x.NAV_LINES.again]);
+});
+
+await check("23 the lead table's label check stops once it answers for another account", async () => {
+  const options = [{ value: "clear", defaultSelected: true }, { value: "demo", defaultSelected: false }];
+  const box = el({ tag: "SELECT", options, value: "clear", q: { 'option[value="demo"]': options[1] } }), table = el({ tag: "TABLE" });
+  box.dataset.label = "7";
+  table.dataset.live = "/types/1/live/";
+  const env = boot({ select: { "main table[data-live]": table, 'select[data-label="7"]': box }, selectAll: { "select[data-label]": [box] } });
+  env.advance(5000);
+  env.fetched[0].answer(json({ me: 2, leads: { 7: { label: "demo", colour: "blue", on: "", by: null } } }));
+  await flush(); await flush();
+  env.advance(10000);
+  same([box.value, env.fetched.length], ["clear", 1]);
+});
+
+console.log(`engine: ${passed} cases passed`);

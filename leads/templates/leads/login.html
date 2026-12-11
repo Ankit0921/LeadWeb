@@ -1,0 +1,13 @@
+{% extends "leads/base.html" %}
+{% block title %}Log in · LeadWeb{% endblock %}
+{% block content %}
+<form method="post" class="card narrow stack">
+  {% csrf_token %}
+  <h1>Log in</h1>
+  {% if form.errors %}<p class="flash error">Wrong username or password. After 5 wrong tries the username is locked for 1 hour.</p>{% endif %}
+  <label>Username {{ form.username }}</label>
+  <label>Password {{ form.password }}</label>
+  <input type="hidden" name="next" value="{{ next }}">
+  <button>Log in</button>
+</form>
+{% endblock %}

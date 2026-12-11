@@ -1,0 +1,34 @@
+{% extends "leads/base.html" %}
+{% block title %}Labels · LeadWeb{% endblock %}
+{% block content %}
+<div class="head"><h1>Labels <small>{{ rows|length }} of {{ most }}</small></h1></div>
+<div class="grid">
+  <section class="card wide stack">
+    <h2>Labels of every client type</h2>
+    <p class="muted">A new name or colour changes no row. A label can be removed once no row carries it.</p>
+    {% for label, edit, carried in rows %}
+    {# Enter in the name box presses the first button: Save. Remove posts the same form to its own address. #}
+    <form method="post" action="{% url 'label_change' label.pk %}" class="label-row">
+      {% csrf_token %}
+      <i class="dot c-{{ label.colour }}" aria-hidden="true"></i>
+      <label class="inline"><span class="unseen">Name of {{ label.name }}</span>{{ edit.name }}</label>
+      <div class="swatches" role="radiogroup" aria-label="Colour of {{ label.name }}">{{ edit.colour }}</div>
+      <button>Save</button>
+      <span class="muted uses">{{ carried }} row{{ carried|pluralize }}{% if not carried %} · <button formaction="{% url 'label_remove' label.pk %}" class="link">Remove</button>{% endif %}</span>
+    </form>
+    {% empty %}
+    <p class="muted">No labels yet. Add the first one here.</p>
+    {% endfor %}
+  </section>
+  <form method="post" class="card stack">
+    {% csrf_token %}
+    <h2>Add a label</h2>
+    {{ form.non_field_errors }}
+    {{ form.name.errors }}
+    <label>Name {{ form.name }}</label>
+    {{ form.colour.errors }}
+    <div class="swatches" role="radiogroup" aria-label="Colour of the new label">{{ form.colour }}</div>
+    <button>Add label</button>
+  </form>
+</div>
+{% endblock %}
